@@ -55,9 +55,6 @@
     "suppressions": "antelopejs-suppressions",
     "suppressions:update": "antelopejs-suppressions --update"
   },
-  "dependencies": {
-    "ioredis": "^5.10.1"
-  },
   "devDependencies": {
     "@antelopejs/core": "~1.25.0",
     "@antelopejs/interface-core": "~0.5.1",

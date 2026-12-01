@@ -1,4 +1,3 @@
-import type Redis from "ioredis";
 import { GetClient } from "@antelopejs/interface-redis";
 import { Logging } from "@antelopejs/interface-core/logging";
 import { RegisteringProxy } from "@antelopejs/interface-core";
@@ -8,6 +7,9 @@ import { RegisteringProxy } from "@antelopejs/interface-core";
  * @param taskInfo - A string containing the task data, typically JSON-formatted
  */
 type HandlerType = (taskInfo: string) => void | Promise<void>;
+
+/** The Redis client that `@antelopejs/interface-redis` provides */
+type Redis = Awaited<ReturnType<typeof GetClient>>;
 
 /** Redis key used to store scheduled tasks in a sorted set */
 const RedisKey = "SchedulerUtil.Tasks";
