@@ -1,6 +1,5 @@
 import { expect } from "chai";
 import { GetClient } from "@antelopejs/interface-redis";
-import type { Callback } from "ioredis";
 import {
   addTask,
   disableListener,
@@ -411,7 +410,7 @@ describe("Redis Scheduler - timer", () => {
       key: string,
       start: number | string,
       stop: number | string,
-      withScores?: string | Callback<string[]>,
+      withScores?: string | ((...args: never[]) => void),
     ) => {
       if (withScores !== "WITHSCORES") {
         throw new Error("the zrange stub serves only WITHSCORES reads");
