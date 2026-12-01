@@ -16,13 +16,13 @@ importers:
         specifier: ~1.25.0
         version: 1.25.0(mocha@12.0.3)
       '@antelopejs/interface-core':
-        specifier: '>=0.5.1 <0.6.0'
-        version: 0.5.1
+        specifier: ~0.5.1
+        version: 0.5.4
       '@antelopejs/interface-redis':
-        specifier: '>=0.0.10 <0.1.0'
-        version: 0.0.10(@antelopejs/interface-core@0.5.1)
+        specifier: ~0.0.10
+        version: 0.0.10(@antelopejs/interface-core@0.5.4)
       '@antelopejs/tooling-configs':
-        specifier: ^0.10.18
+        specifier: ~0.10.18
         version: 0.10.19(eslint-plugin-perfectionist@5.11.0(eslint@10.10.0(jiti@2.7.0))(typescript@5.9.3))(knip@6.34.0)(oxfmt@0.80.0)(oxlint@1.95.0(oxlint-tsgolint@7.0.2008))
       '@types/chai':
         specifier: ^5.0.0
@@ -78,9 +78,6 @@ packages:
     peerDependenciesMeta:
       mocha:
         optional: true
-
-  '@antelopejs/interface-core@0.5.1':
-    resolution: {integrity: sha512-ON/7TYA1yyT8UznzKi6vnwyjRU3byNE0OcFXBmf8dE/dqp8hKjeWHVyA2EUPOngmEimCLw4idZqOS5DJqMJx3g==}
 
   '@antelopejs/interface-core@0.5.4':
     resolution: {integrity: sha512-5IzF8eGvXugI5KNHj2q+ux3J5AE09Sagul4Sl1k2FFRlfm7WSRE1uzmjL8CT2cqJvWExqW6SGX17InOddI/t/g==}
@@ -2400,17 +2397,13 @@ snapshots:
     optionalDependencies:
       mocha: 12.0.3
 
-  '@antelopejs/interface-core@0.5.1':
-    dependencies:
-      reflect-metadata: 0.2.2
-
   '@antelopejs/interface-core@0.5.4':
     dependencies:
       reflect-metadata: 0.2.2
 
-  '@antelopejs/interface-redis@0.0.10(@antelopejs/interface-core@0.5.1)':
+  '@antelopejs/interface-redis@0.0.10(@antelopejs/interface-core@0.5.4)':
     dependencies:
-      '@antelopejs/interface-core': 0.5.1
+      '@antelopejs/interface-core': 0.5.4
       ioredis: 5.10.1
     transitivePeerDependencies:
       - supports-color
