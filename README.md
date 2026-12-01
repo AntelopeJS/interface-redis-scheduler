@@ -87,10 +87,10 @@ The module declares these peer dependencies:
 
 <!-- antelopejs-docs-compat:start -->
 
-| Package                       | Supported         | Tested with |
-| ----------------------------- | ----------------- | ----------- |
-| `@antelopejs/interface-core`  | `>=0.5.1 <0.6.0`  | `0.5.1`     |
-| `@antelopejs/interface-redis` | `>=0.0.10 <0.1.0` | `0.0.10`    |
+| Package                       | Supported | Tested with |
+| ----------------------------- | --------- | ----------- |
+| `@antelopejs/interface-core`  | `~0.5.1`  | `0.5.4`     |
+| `@antelopejs/interface-redis` | `~0.0.10` | `0.0.10`    |
 
 <!-- antelopejs-docs-compat:end -->
 
