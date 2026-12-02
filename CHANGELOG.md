@@ -1,5 +1,56 @@
 # Changelog
 
+## v0.0.14
+
+[compare changes](https://github.com/AntelopeJS/interface-redis-scheduler/compare/v0.0.13...v0.0.14)
+
+### 🩹 Fixes
+
+- **deps:** Type the Redis client from interface-redis and drop ioredis ([#105](https://github.com/AntelopeJS/interface-redis-scheduler/pull/105))
+
+### 📦 Build
+
+- **ci:** Move to tooling-configs 0.8.9 and the trunk CI on main ([#75](https://github.com/AntelopeJS/interface-redis-scheduler/pull/75))
+- **deps:** Update the AntelopeJS module locks ([#79](https://github.com/AntelopeJS/interface-redis-scheduler/pull/79))
+- **deps:** Update the AntelopeJS module locks ([#81](https://github.com/AntelopeJS/interface-redis-scheduler/pull/81))
+- Adopt tooling-configs 0.10.7 and pnpm 10.34.9 with a 24-hour minimum release age ([#82](https://github.com/AntelopeJS/interface-redis-scheduler/pull/82))
+- **deps:** Update the AntelopeJS module locks ([#87](https://github.com/AntelopeJS/interface-redis-scheduler/pull/87))
+- **ci:** Sync tooling-configs 0.10.12 ([#88](https://github.com/AntelopeJS/interface-redis-scheduler/pull/88))
+- **ci:** Run formal-scheduler-delivery through the ci caller ([#91](https://github.com/AntelopeJS/interface-redis-scheduler/pull/91))
+- **deps:** Move tooling-configs to 0.10.14 ([#92](https://github.com/AntelopeJS/interface-redis-scheduler/pull/92))
+- **deps:** Move tooling-configs to 0.10.15 ([#93](https://github.com/AntelopeJS/interface-redis-scheduler/pull/93))
+- **deps:** Update the AntelopeJS module locks ([#95](https://github.com/AntelopeJS/interface-redis-scheduler/pull/95))
+- **deps:** Update the AntelopeJS module locks ([#98](https://github.com/AntelopeJS/interface-redis-scheduler/pull/98))
+- **deps:** Update the AntelopeJS module locks ([#104](https://github.com/AntelopeJS/interface-redis-scheduler/pull/104))
+- **deps:** Update the AntelopeJS module locks ([#106](https://github.com/AntelopeJS/interface-redis-scheduler/pull/106))
+
+### 🏡 Chore
+
+- Promote next to main ([#74](https://github.com/AntelopeJS/interface-redis-scheduler/pull/74))
+- **deps:** Pin dependencies ([#83](https://github.com/AntelopeJS/interface-redis-scheduler/pull/83))
+- **deps:** Update dependency oxlint-tsgolint to v7.0.2008 ([#84](https://github.com/AntelopeJS/interface-redis-scheduler/pull/84))
+- **deps:** Update dependency rimraf to v6.1.4 ([#85](https://github.com/AntelopeJS/interface-redis-scheduler/pull/85))
+- **deps:** Update antelopejs tooling configs ([#86](https://github.com/AntelopeJS/interface-redis-scheduler/pull/86))
+- **deps:** Update antelopejs packages ([#90](https://github.com/AntelopeJS/interface-redis-scheduler/pull/90))
+- **deps:** Update dependency @antelopejs/core to v1.24.12 ([#94](https://github.com/AntelopeJS/interface-redis-scheduler/pull/94))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.10.16 ([#89](https://github.com/AntelopeJS/interface-redis-scheduler/pull/89))
+- **deps:** Update dependency @antelopejs/core to ~1.25.0 ([#97](https://github.com/AntelopeJS/interface-redis-scheduler/pull/97))
+- **deps:** Update @antelopejs/tooling-configs to 0.10.18 ([#99](https://github.com/AntelopeJS/interface-redis-scheduler/pull/99))
+- **deps:** Update dependency @types/chai to v5 ([#100](https://github.com/AntelopeJS/interface-redis-scheduler/pull/100))
+- **deps:** Update dependency chai to v6 ([#101](https://github.com/AntelopeJS/interface-redis-scheduler/pull/101))
+- **deps:** Update dependency release-it to v21 ([#102](https://github.com/AntelopeJS/interface-redis-scheduler/pull/102))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.10.19 ([#96](https://github.com/AntelopeJS/interface-redis-scheduler/pull/96))
+
+### 🤖 CI
+
+- Re-sync the AntelopeJS pack for the release app ([#77](https://github.com/AntelopeJS/interface-redis-scheduler/pull/77))
+- Adopt the shared module lock refresh and checks ([#78](https://github.com/AntelopeJS/interface-redis-scheduler/pull/78))
+- Stop forwarding the retired RELEASE_GITHUB_TOKEN ([#80](https://github.com/AntelopeJS/interface-redis-scheduler/pull/80))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.0.13
 
 [compare changes](https://github.com/AntelopeJS/interface-redis-scheduler/compare/v0.0.12...v0.0.13)
