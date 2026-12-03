@@ -90,7 +90,7 @@ The module declares these peer dependencies:
 | Package                       | Supported | Tested with |
 | ----------------------------- | --------- | ----------- |
 | `@antelopejs/interface-core`  | `~0.5.1`  | `0.5.4`     |
-| `@antelopejs/interface-redis` | `~0.0.10` | `0.0.10`    |
+| `@antelopejs/interface-redis` | `~0.0.10` | `0.0.11`    |
 
 <!-- antelopejs-docs-compat:end -->
 
