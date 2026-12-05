@@ -16,7 +16,7 @@ importers:
         version: 0.5.4
       '@antelopejs/interface-redis':
         specifier: ~0.0.10
-        version: 0.0.11(@antelopejs/interface-core@0.5.4)
+        version: 0.0.12(@antelopejs/interface-core@0.5.4)
       '@antelopejs/tooling-configs':
         specifier: ~0.10.18
         version: 0.10.22(eslint-plugin-perfectionist@5.11.0(eslint@10.10.0(jiti@2.7.0))(typescript@5.9.3))(knip@6.34.0)(oxfmt@0.81.0)(oxlint@1.96.0(oxlint-tsgolint@7.0.2008))
@@ -78,10 +78,10 @@ packages:
   '@antelopejs/interface-core@0.5.4':
     resolution: {integrity: sha512-5IzF8eGvXugI5KNHj2q+ux3J5AE09Sagul4Sl1k2FFRlfm7WSRE1uzmjL8CT2cqJvWExqW6SGX17InOddI/t/g==}
 
-  '@antelopejs/interface-redis@0.0.11':
-    resolution: {integrity: sha512-akKbIWtihN2dxgibvtt/0PXjIbFZw1SKni45sMJtqkOd+uHw7Q2sOnucdgMM7PZw3gIiZVeMswbR/IHKJ5VODg==}
+  '@antelopejs/interface-redis@0.0.12':
+    resolution: {integrity: sha512-Dw+BA7MPzK/jzQyh3OVzruARTkMs20/yaRjotaGnHpR/WfWWxuJb4+1EYuloeO5m/tFlF63t/jC4bZrkUzDfww==}
     peerDependencies:
-      '@antelopejs/interface-core': '>=0.5.1 <0.6.0'
+      '@antelopejs/interface-core': ~0.5.1
 
   '@antelopejs/tooling-configs@0.10.22':
     resolution: {integrity: sha512-R/xe4KmBsi9MYiL7OOFPUdfcfSokEscKl7YOZ0rPW4lEnLSxC85KC0wATEsdKMorVtcwEoe7lqOUnq0jUF/MWA==}
@@ -2375,7 +2375,7 @@ snapshots:
     dependencies:
       reflect-metadata: 0.2.2
 
-  '@antelopejs/interface-redis@0.0.11(@antelopejs/interface-core@0.5.4)':
+  '@antelopejs/interface-redis@0.0.12(@antelopejs/interface-core@0.5.4)':
     dependencies:
       '@antelopejs/interface-core': 0.5.4
       ioredis: 5.11.1
