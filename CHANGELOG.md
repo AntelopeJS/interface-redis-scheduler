@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.1.0
+
+[compare changes](https://github.com/AntelopeJS/interface-redis-scheduler/compare/v0.0.14...v0.1.0)
+
+### 🩹 Fixes
+
+- Promote work/2026-12-10-the-seven-dms-skills-ship-in-antelopejs-6b53b435 to main ([#125](https://github.com/AntelopeJS/interface-redis-scheduler/pull/125))
+
+### 📦 Build
+
+- **deps:** Update the AntelopeJS module locks ([#108](https://github.com/AntelopeJS/interface-redis-scheduler/pull/108))
+- **deps:** Update the AntelopeJS module locks ([#109](https://github.com/AntelopeJS/interface-redis-scheduler/pull/109))
+- **deps:** Update the AntelopeJS module locks ([#112](https://github.com/AntelopeJS/interface-redis-scheduler/pull/112))
+- **deps:** Update the AntelopeJS module locks ([#113](https://github.com/AntelopeJS/interface-redis-scheduler/pull/113))
+- **deps:** Update the AntelopeJS module locks ([#114](https://github.com/AntelopeJS/interface-redis-scheduler/pull/114))
+- **deps:** Update the AntelopeJS module locks ([#115](https://github.com/AntelopeJS/interface-redis-scheduler/pull/115))
+- **deps:** Update the AntelopeJS module locks ([#118](https://github.com/AntelopeJS/interface-redis-scheduler/pull/118))
+- **deps:** Update the AntelopeJS module locks ([#119](https://github.com/AntelopeJS/interface-redis-scheduler/pull/119))
+- **deps:** Update the AntelopeJS module locks ([#122](https://github.com/AntelopeJS/interface-redis-scheduler/pull/122))
+- **deps:** Update the AntelopeJS module locks ([#123](https://github.com/AntelopeJS/interface-redis-scheduler/pull/123))
+
+### 🏡 Chore
+
+- **deps:** Update antelopejs packages ([#107](https://github.com/AntelopeJS/interface-redis-scheduler/pull/107))
+- **deps:** Update antelopejs tooling configs ([#110](https://github.com/AntelopeJS/interface-redis-scheduler/pull/110))
+- **deps:** Update dependency @antelopejs/interface-redis to v0.0.12 ([#111](https://github.com/AntelopeJS/interface-redis-scheduler/pull/111))
+- **deps:** Update dependency @antelopejs/core to v1.25.4 ([#116](https://github.com/AntelopeJS/interface-redis-scheduler/pull/116))
+- **deps:** Update dependency @antelopejs/tooling-configs to ~0.11.0 ([#120](https://github.com/AntelopeJS/interface-redis-scheduler/pull/120))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.2 ([#121](https://github.com/AntelopeJS/interface-redis-scheduler/pull/121))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.0.14
 
 [compare changes](https://github.com/AntelopeJS/interface-redis-scheduler/compare/v0.0.13...v0.0.14)
