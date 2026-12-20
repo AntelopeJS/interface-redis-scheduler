@@ -80,7 +80,7 @@
     "@antelopejs/interface-core": "~0.5.1",
     "@antelopejs/interface-redis": "~0.1.0"
   },
-  "packageManager": "pnpm@10.34.9",
+  "packageManager": "pnpm@10.34.10",
   "antelopeJs": {
     "test": "src/antelope.test.ts",
     "skills": [
