@@ -313,12 +313,16 @@ describe("Redis Scheduler - runTasks", () => {
     await client.zadd(RedisKey, Date.now() - 1000, "test-resent-take:wake");
     await client.zadd(RedisKey, Date.now() + 60000, "test-resent-take:later");
 
+    const takenKeys = () => client.keys("{SchedulerUtil.Tasks}:taken:*");
+    const recordsBefore = (await takenKeys()).length;
+
     await runTasksWithResentTake();
 
     expect(results).to.deep.equal(["wake"]);
     expect(await client.zrange(RedisKey, 0, -1)).to.deep.equal([
       "test-resent-take:later",
     ]);
+    expect(await takenKeys()).to.have.length(recordsBefore + 1);
 
     await cleanupRedis();
   });

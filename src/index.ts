@@ -19,7 +19,12 @@ const SchedulerUpdateMessage = "update";
 const MaxRetries = 3;
 const RetryDelayMs = 5000;
 const MaxTimerDelayMs = 86400000;
-const TakenKeyPrefix = "SchedulerUtil.Taken:";
+/**
+ * Prefix of a take's answer record, hash-tagged on {@link RedisKey} so that on
+ * Redis Cluster the record and the task set share a slot and the take stays a
+ * single-slot script.
+ */
+const TakenKeyPrefix = `{${RedisKey}}:taken:`;
 const TakenRecordTtlMs = 300000;
 const RetryPattern = /^(?:RETRY-(\d)+:)?([^:]*):(.*)$/;
 
