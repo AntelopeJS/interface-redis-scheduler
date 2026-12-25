@@ -26,7 +26,7 @@ const MaxTimerDelayMs = 86400000;
  */
 const TakenKeyPrefix = `{${RedisKey}}:taken:`;
 const TakenRecordTtlMs = 300000;
-const RetryPattern = /^(?:RETRY-(\d)+:)?([^:]*):(.*)$/;
+const RetryPattern = /^(?:RETRY-(\d)+:)?([^:]*):(.*)$/s;
 
 /** Map of registered task handlers by name */
 const handlers = new Map<string, HandlerType>();
@@ -317,23 +317,25 @@ async function runDueTasks() {
   const tasks = await takeDueTasks(client);
   for (const task of tasks) {
     const m = task.match(RetryPattern);
+    if (!m) {
+      Logging.Error(
+        `SchedulerUtil dropped a due entry that is not "handlerName:taskInfo": ${JSON.stringify(task)}`,
+      );
+      continue;
+    }
     try {
-      if (m && handlers.has(m[2])) {
-        await handlers.get(m[2])?.(m[3]);
-      }
+      await handlers.get(m[2])?.(m[3]);
     } catch (err) {
       Logging.Error(err);
-      if (m) {
-        const retryCount = m[1] ? parseInt(m[1], 10) : 0;
-        if (retryCount < MaxRetries) {
-          await client
-            .zadd(
-              RedisKey,
-              Date.now() + RetryDelayMs,
-              `RETRY-${retryCount + 1}:${m[2]}:${m[3]}`,
-            )
-            .catch((writeErr: unknown) => Logging.Error(writeErr));
-        }
+      const retryCount = m[1] ? parseInt(m[1], 10) : 0;
+      if (retryCount < MaxRetries) {
+        await client
+          .zadd(
+            RedisKey,
+            Date.now() + RetryDelayMs,
+            `RETRY-${retryCount + 1}:${m[2]}:${m[3]}`,
+          )
+          .catch((writeErr: unknown) => Logging.Error(writeErr));
       }
     }
   }
