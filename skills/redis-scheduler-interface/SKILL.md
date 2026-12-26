@@ -80,6 +80,8 @@ await disableListener();
 - Register every handler in every listener process. A listener that claims a
   due entry whose handler it has not registered drops the entry: it does not
   run it, retry it or log it.
+- A due entry without a `:`, which only another program can write, is removed
+  and logged through interface-core `Logging.Error`.
 - Register all handlers before `enableListener()`. The listener checks for due
   tasks as soon as it starts.
 - A claimed entry is removed from Redis before its handler runs. If the
@@ -90,8 +92,8 @@ await disableListener();
   `runTasks()` call while a batch runs returns at once; that batch picks up
   the tasks that fell due meanwhile when it resolves. A batch that rejects
   arms no timer, so those tasks wait for the next update message.
-- `taskInfo` is a plain string. Serialize and parse it (typically JSON)
-  yourself.
+- `taskInfo` is a plain string, and the handler receives it unchanged, line
+  breaks included. Serialize and parse it (typically JSON) yourself.
 - `removeTask` needs the exact original `taskInfo` string. A JSON payload with
   a different key order or whitespace does not match, and nothing is removed.
 - A handler that throws or rejects is retried up to 3 times. Each retry is due
