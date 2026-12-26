@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { GetClient } from "@antelopejs/interface-redis";
 import { Logging } from "@antelopejs/interface-core/logging";
 import { RegisteringProxy } from "@antelopejs/interface-core";
@@ -18,6 +19,13 @@ const SchedulerUpdateMessage = "update";
 const MaxRetries = 3;
 const RetryDelayMs = 5000;
 const MaxTimerDelayMs = 86400000;
+/**
+ * Prefix of a take's answer record, hash-tagged on {@link RedisKey} so that on
+ * Redis Cluster the record and the task set share a slot and the take stays a
+ * single-slot script.
+ */
+const TakenKeyPrefix = `{${RedisKey}}:taken:`;
+const TakenRecordTtlMs = 300000;
 const RetryPattern = /^(?:RETRY-(\d)+:)?([^:]*):(.*)$/;
 
 /** Map of registered task handlers by name */
@@ -250,14 +258,36 @@ export async function updateTimer() {
   }
 }
 
+/**
+ * Takes the due tasks once per take id. A Redis client resends a command whose
+ * answer did not come (ioredis `socketTimeout`, then `autoResendUnfulfilledCommands`),
+ * and a second run would find the tasks already removed and answer none: the
+ * take's answer is kept under its id, after a marker element, and a second run
+ * answers it again.
+ */
 const TakeDueTasksScript = `
+if redis.call("EXISTS", KEYS[2]) == 1 then
+  return redis.call("LRANGE", KEYS[2], 1, -1)
+end
 local due = redis.call("ZRANGEBYSCORE", KEYS[1], 0, ARGV[1])
 redis.call("ZREMRANGEBYSCORE", KEYS[1], 0, ARGV[1])
+redis.call("RPUSH", KEYS[2], "taken")
+for _, task in ipairs(due) do
+  redis.call("RPUSH", KEYS[2], task)
+end
+redis.call("PEXPIRE", KEYS[2], ARGV[2])
 return due
 `;
 
 async function takeDueTasks(client: Redis): Promise<string[]> {
-  const tasks = await client.eval(TakeDueTasksScript, 1, RedisKey, Date.now());
+  const tasks = await client.eval(
+    TakeDueTasksScript,
+    2,
+    RedisKey,
+    `${TakenKeyPrefix}${randomUUID()}`,
+    Date.now(),
+    TakenRecordTtlMs,
+  );
   return Array.isArray(tasks) ? tasks.map(String) : [];
 }
 

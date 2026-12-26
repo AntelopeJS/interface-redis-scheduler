@@ -1,3 +1,4 @@
+import { mock } from "node:test";
 import { expect } from "chai";
 import { GetClient } from "@antelopejs/interface-redis";
 import {
@@ -301,7 +302,54 @@ describe("Redis Scheduler - runTasks", () => {
 
     await cleanupRedis();
   });
+  it("should run the due tasks when their take is sent twice", async () => {
+    await cleanupRedis();
+    const results: string[] = [];
+    setHandler("test-resent-take", (taskInfo: string) => {
+      results.push(taskInfo);
+    });
+
+    const client = await GetClient();
+    await client.zadd(RedisKey, Date.now() - 1000, "test-resent-take:wake");
+    await client.zadd(RedisKey, Date.now() + 60000, "test-resent-take:later");
+
+    const takenKeys = () => client.keys("{SchedulerUtil.Tasks}:taken:*");
+    const recordsBefore = (await takenKeys()).length;
+
+    await runTasksWithResentTake();
+
+    expect(results).to.deep.equal(["wake"]);
+    expect(await client.zrange(RedisKey, 0, -1)).to.deep.equal([
+      "test-resent-take:later",
+    ]);
+    expect(await takenKeys()).to.have.length(recordsBefore + 1);
+
+    await cleanupRedis();
+  });
 });
+
+/**
+ * Runs `runTasks()` while the client sends each script twice and answers the
+ * second run, as ioredis does when it resends a command whose answer a dead
+ * socket lost (`socketTimeout`, then `autoResendUnfulfilledCommands`).
+ */
+async function runTasksWithResentTake(): Promise<void> {
+  const client = await GetClient();
+  const send = client.eval.bind(client);
+  const resent = mock.method(
+    client,
+    "eval",
+    async (...args: Parameters<typeof send>) => {
+      await send(...args);
+      return send(...args);
+    },
+  );
+  try {
+    await runTasks();
+  } finally {
+    resent.mock.restore();
+  }
+}
 
 describe("Redis Scheduler - runTasks failure", () => {
   it("should run due tasks on the next timer refresh after a failed batch", async () => {
