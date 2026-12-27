@@ -112,6 +112,7 @@ function createTaskMember(handlerName: string, taskInfo: string): string {
  */
 export async function enableListener() {
   subscriber = (await GetClient()).duplicate({ lazyConnect: true });
+  subscriber.on("error", (err) => Logging.Error(err));
   await subscriber.connect();
   await subscriber.subscribe(SchedulerChannel);
   subscriber.on("message", (channel, message) => {
