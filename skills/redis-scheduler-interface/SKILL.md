@@ -13,8 +13,9 @@ due tasks with one Lua script that reads and removes them in a single step, so
 each due entry goes to exactly one listener, and several listeners can share
 the queue. The `SchedulerUtil` pub/sub channel only carries an `update`
 message that tells listeners to re-arm their timers; `addTask` sends it only
-when the new task becomes the first in the queue or the first task is past due,
-and it does not decide who runs a task.
+when the new task becomes the first in the queue or the first task is past due.
+A listener also sends it when it queues a retry. No message decides who runs a
+task.
 
 Mental model: this is a consumer-side utility, not a proxied service. All
 exported functions run in your own module. Redis access goes through
@@ -89,9 +90,11 @@ await disableListener();
   execution.
 - A batch runs its handlers one after another, earliest due time first.
 - One process runs one batch at a time, so its handlers never overlap. A
-  `runTasks()` call while a batch runs returns at once; that batch picks up
-  the tasks that fell due meanwhile when it resolves. A batch that rejects
-  arms no timer, so those tasks wait for the next update message.
+  `runTasks()` call while a batch runs returns at once; the tasks that fell
+  due meanwhile run after that batch.
+- When the listener's own read or take fails, it logs the error and tries
+  again 5 seconds later. A direct `runTasks()` or `updateTimer()` call rejects
+  to its caller instead.
 - `taskInfo` is a plain string, and the handler receives it unchanged, line
   breaks included. Serialize and parse it (typically JSON) yourself.
 - `removeTask` needs the exact original `taskInfo` string. A JSON payload with
@@ -106,14 +109,15 @@ await disableListener();
   not keep the process alive on its own: a process with nothing else pending
   exits, and its queued tasks stay in Redis for the next listener.
 - `enableListener` duplicates the shared Redis client into a dedicated
-  subscriber connection. `disableListener` quits that subscriber.
+  subscriber connection, once however often you call it. The subscriber logs
+  its errors and reads the queue again after it reconnects. `disableListener`
+  quits that subscriber.
 - `disableListener` only quits the subscriber connection. It does not clear
   the pending timer, cancel running handlers, or wait for tasks to complete.
   An armed timer keeps running due tasks and arming the next timer through
   `updateTimer()`, so tasks can keep running after it returns. Do not use it as
   a pause, a drain, or a guarantee that no more tasks run: the public API has
-  no operation that stops the timer. It rejects if `enableListener` was never
-  called.
+  no operation that stops the timer. It rejects when no subscriber is open.
 - Peer interfaces `@antelopejs/interface-core` and `@antelopejs/interface-redis`
   must be installed alongside this package.
 
@@ -121,4 +125,4 @@ await disableListener();
 
 See this package's `docs/1.introduction.md` (overview, getting started, core
 concepts, one section per function, retry logic, Redis storage, complete
-example, known limitations) and `dist/index.d.ts`. Do not duplicate them here.
+example) and `dist/index.d.ts`. Do not duplicate them here.

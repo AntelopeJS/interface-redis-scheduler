@@ -140,7 +140,8 @@ export async function enableListener() {
 }
 
 /**
- * Closes the Redis notification subscriber after enableListener() has completed.
+ * Closes the Redis notification subscriber that enableListener() opened, and
+ * rejects when there is none.
  * This does not clear the pending timer, stop running handlers, or await task completion.
  * Tasks may continue to execute and schedule further timer checks; this is not a full shutdown.
  *
@@ -345,8 +346,9 @@ async function takeDueTasks(client: Redis): Promise<string[]> {
  * This is called internally by the timer when tasks are due for execution
  * It includes automatic retry logic for failed tasks
  * While a batch runs in this process, it returns at once, so one listener runs
- * one handler at a time; a batch that resolves ends with updateTimer, which
- * runs the tasks that fell due meanwhile, and one that rejects arms no timer
+ * one handler at a time. After a batch, it starts the next one while tasks are
+ * due, then arms the timer. A failure rejects the call; the scheduler's own
+ * calls log it and read the queue again later
  */
 export async function runTasks() {
   if (locked) {
