@@ -268,7 +268,7 @@ export async function updateTimer() {
   if (scoreValue === undefined) {
     return;
   }
-  const score = Number(scoreValue);
+  const score = Number(scoreValue.replace("inf", "Infinity"));
   if (score < Date.now()) {
     await runTasks();
   } else {

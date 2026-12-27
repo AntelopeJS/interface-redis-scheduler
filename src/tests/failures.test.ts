@@ -154,6 +154,24 @@ describe("Redis Scheduler - due times outside the queue's clock", () => {
 
     expect(results).to.deep.equal(["negative"]);
   });
+
+  it("should wait, not take in a loop, for a task due at Infinity", async () => {
+    setHandler("test-never", () => {});
+    const client = await GetClient();
+    await addTask("test-never", Infinity, "never");
+    const scoreAsRedisSpellsIt = "inf";
+    mock.method(client, "zrange", async () => [
+      "test-never:never",
+      scoreAsRedisSpellsIt,
+    ]);
+
+    const takes = await countTakes(async () => {
+      await updateTimer();
+      await delay(50);
+    });
+
+    expect(takes).to.equal(0);
+  });
 });
 
 describe("Redis Scheduler - subscriber connection", () => {
