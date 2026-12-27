@@ -193,7 +193,7 @@ export async function addTask(
     createTaskMember(handlerName, taskInfo),
     Date.now(),
   );
-  if (firstTaskChangedOrDue === 1 && !locked) {
+  if (firstTaskChangedOrDue === 1) {
     publishUpdate(client);
   }
 }
@@ -359,6 +359,7 @@ async function runDueTasks() {
             Date.now() + RetryDelayMs,
             `RETRY-${retryCount + 1}:${m[2]}:${m[3]}`,
           )
+          .then(() => publishUpdate(client))
           .catch((writeErr: unknown) => Logging.Error(writeErr));
       }
     }

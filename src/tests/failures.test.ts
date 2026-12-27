@@ -30,6 +30,22 @@ function firstRun(handlerName: string): Promise<string> {
   return new Promise((resolve) => setHandler(handlerName, resolve));
 }
 
+/** Runs `body` with the messages published on the scheduler channel. */
+async function withMessages(body: (messages: string[]) => Promise<void>) {
+  const subscriber = (await GetClient()).duplicate({ lazyConnect: true });
+  await subscriber.connect();
+  await subscriber.subscribe(Channel);
+  const messages = new Array<string>();
+  subscriber.on("message", (_channel: string, message: string) => {
+    messages.push(message);
+  });
+  try {
+    await body(messages);
+  } finally {
+    await subscriber.quit();
+  }
+}
+
 /** Records every subscriber connection the scheduler opens while `body` runs. */
 async function withSubscribers(body: (opened: Redis[]) => Promise<void>) {
   const client = await GetClient();
@@ -171,6 +187,49 @@ describe("Redis Scheduler - due times outside the queue's clock", () => {
     });
 
     expect(takes).to.equal(0);
+  });
+});
+
+describe("Redis Scheduler - telling the other listeners", () => {
+  beforeEach(clearQueue);
+  afterEach(clearQueue);
+
+  it("should publish for a task added while this process runs a batch", async () => {
+    await withMessages(async (messages) => {
+      setHandler("test-added", () => {});
+      setHandler("test-adding", async () => {
+        await addTask("test-added", Date.now() + 60000, "from-batch");
+        await delay(20);
+        expect(messages).to.deep.equal(["update"]);
+        messages.push("checked");
+      });
+      const client = await GetClient();
+      await client.zadd(RedisKey, Date.now() - 1, "test-adding:now");
+
+      await runTasks();
+
+      expect(messages).to.include("checked");
+    });
+  });
+
+  it("should publish when it queues a retry", async () => {
+    await withMessages(async (messages) => {
+      setHandler("test-retried", () => {
+        throw new Error("intentional failure");
+      });
+      const client = await GetClient();
+      await client.zadd(RedisKey, Date.now() - 1, "test-retried:once");
+      const logged = mock.method(Logging, "Error", () => {});
+
+      try {
+        await runTasks();
+        await delay(20);
+      } finally {
+        logged.mock.restore();
+      }
+
+      expect(messages).to.deep.equal(["update"]);
+    });
   });
 });
 
