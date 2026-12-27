@@ -1,4 +1,6 @@
 import { mock } from "node:test";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { expect } from "chai";
 import { GetClient } from "@antelopejs/interface-redis";
 import { Logging } from "@antelopejs/interface-core/logging";
@@ -83,6 +85,12 @@ async function countTakes(body: () => Promise<void>): Promise<number> {
     Reflect.set(client, "eval", send);
   }
   return takes;
+}
+
+function heapUsed(): number {
+  setFlagsFromString("--expose-gc");
+  runInNewContext("gc")();
+  return process.memoryUsage().heapUsed;
 }
 
 describe("Redis Scheduler - Redis failures", () => {
@@ -281,5 +289,40 @@ describe("Redis Scheduler - subscriber connection", () => {
 
       expect(opened).to.have.length(1);
     });
+  });
+});
+
+describe("Redis Scheduler - back-to-back batches", () => {
+  beforeEach(clearQueue);
+  afterEach(clearQueue);
+
+  it("should keep no memory of the batches that ran", async () => {
+    const batches = 20000;
+    const client = await GetClient();
+    const take = client.eval.bind(client);
+    const zrange = client.zrange.bind(client);
+    let queued = ["test-backlog:x"];
+    let ran = 0;
+    let heapAtStart = 0;
+    let growth = Infinity;
+    setHandler("test-backlog", () => {
+      ran++;
+      if (ran === 1000) heapAtStart = heapUsed();
+      if (ran === batches) growth = heapUsed() - heapAtStart;
+      else queued = ["test-backlog:x"];
+    });
+    Reflect.set(client, "eval", async () => queued.splice(0));
+    Reflect.set(client, "zrange", async () =>
+      queued.length === 0 ? [] : [queued[0], "1"],
+    );
+    try {
+      await runTasks();
+    } finally {
+      Reflect.set(client, "eval", take);
+      Reflect.set(client, "zrange", zrange);
+    }
+
+    expect(ran).to.equal(batches);
+    expect(growth).to.be.below(5_000_000);
   });
 });

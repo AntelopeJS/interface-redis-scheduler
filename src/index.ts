@@ -276,27 +276,35 @@ function runInBackground(step: () => Promise<void>): void {
  * queued in Redis when the process exits first.
  */
 export async function updateTimer() {
+  if (await armTimer()) {
+    await runTasks();
+  }
+}
+
+/**
+ * Arms the timer for the first queued task, unless a batch runs
+ * @returns whether that task is already due
+ */
+async function armTimer(): Promise<boolean> {
   if (locked) {
-    return;
+    return false;
   }
 
   const client = await GetClient();
   const [, scoreValue] = await client.zrange(RedisKey, 0, 0, "WITHSCORES");
   if (scoreValue === undefined) {
-    return;
+    return false;
   }
   const score = Number(scoreValue.replace("inf", "Infinity"));
   if (score < Date.now()) {
-    await runTasks();
-  } else {
-    if (timer) {
-      clearTimeout(timer);
-    }
-    timer = setTimeout(
-      () => runInBackground(runTasks),
-      Math.min(score - Date.now(), MaxTimerDelayMs),
-    ).unref();
+    return true;
   }
+  clearTimeout(timer);
+  timer = setTimeout(
+    () => runInBackground(runTasks),
+    Math.min(score - Date.now(), MaxTimerDelayMs),
+  ).unref();
+  return false;
 }
 
 /**
@@ -344,13 +352,14 @@ export async function runTasks() {
   if (locked) {
     return;
   }
-  locked = true;
-  try {
-    await runDueTasks();
-  } finally {
-    locked = false;
-  }
-  await updateTimer();
+  do {
+    locked = true;
+    try {
+      await runDueTasks();
+    } finally {
+      locked = false;
+    }
+  } while ((await armTimer()) && !locked);
 }
 
 async function runDueTasks() {
