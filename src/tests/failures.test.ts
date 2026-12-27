@@ -2,9 +2,17 @@ import { mock } from "node:test";
 import { expect } from "chai";
 import { GetClient } from "@antelopejs/interface-redis";
 import { Logging } from "@antelopejs/interface-core/logging";
-import { addTask, disableListener, enableListener, setHandler } from "../index";
+import {
+  addTask,
+  disableListener,
+  enableListener,
+  setHandler,
+  updateTimer,
+} from "../index";
 
 const RedisKey = "SchedulerUtil.Tasks";
+
+const Channel = "SchedulerUtil";
 
 type Redis = Awaited<ReturnType<typeof GetClient>>;
 
@@ -14,6 +22,11 @@ async function clearQueue() {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Registers a handler and resolves with the info of the first task it gets. */
+function firstRun(handlerName: string): Promise<string> {
+  return new Promise((resolve) => setHandler(handlerName, resolve));
 }
 
 /** Records every subscriber connection the scheduler opens while `body` runs. */
@@ -53,6 +66,50 @@ describe("Redis Scheduler - Redis failures", () => {
     expect(logged.mock.calls.map((call) => call.arguments[0])).to.deep.equal([
       failure,
     ]);
+  });
+
+  it("should try again after the timer's batch fails", async () => {
+    const ran = firstRun("test-timer-failure");
+    const client = await GetClient();
+    await client.zadd(RedisKey, Date.now() + 50, "test-timer-failure:due");
+    await updateTimer();
+    const failure = new Error("READONLY injected take failure");
+    const failed = mock.method(client, "eval", () => Promise.reject(failure));
+    const logged = mock.method(Logging, "Error", () => {});
+
+    await delay(150);
+    failed.mock.restore();
+
+    expect(logged.mock.calls.map((call) => call.arguments[0])).to.deep.equal([
+      failure,
+    ]);
+    expect(await ran).to.equal("due");
+  });
+
+  it("should try again after the refresh of an update message fails", async () => {
+    const ran = firstRun("test-message-failure");
+    const client = await GetClient();
+    await enableListener();
+    try {
+      await delay(20);
+      await client.zadd(RedisKey, Date.now() - 1, "test-message-failure:due");
+      const failure = new Error("LOADING injected read failure");
+      const failed = mock.method(client, "zrange", () =>
+        Promise.reject(failure),
+      );
+      const logged = mock.method(Logging, "Error", () => {});
+
+      await client.publish(Channel, "update");
+      await delay(50);
+      failed.mock.restore();
+
+      expect(logged.mock.calls.map((call) => call.arguments[0])).to.deep.equal([
+        failure,
+      ]);
+      expect(await ran).to.equal("due");
+    } finally {
+      await disableListener();
+    }
   });
 });
 

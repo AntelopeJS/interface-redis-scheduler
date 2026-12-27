@@ -120,11 +120,11 @@ export async function enableListener() {
       return;
     }
     if (message === SchedulerUpdateMessage) {
-      void updateTimer();
+      runInBackground(updateTimer);
     }
   });
 
-  void updateTimer();
+  runInBackground(updateTimer);
 }
 
 /**
@@ -234,6 +234,23 @@ export async function removeTask(handlerName: string, taskInfo: string) {
 let locked = false;
 /** Timer for scheduling the next task check */
 let timer: NodeJS.Timeout;
+/** Timer that reads the queue again after a background run failed */
+let recoveryTimer: NodeJS.Timeout | undefined;
+
+/**
+ * Runs a step that has no caller to reject to: a failure is logged, and the
+ * queue is read again {@link RetryDelayMs} later
+ */
+function runInBackground(step: () => Promise<void>): void {
+  step().catch((err: unknown) => {
+    Logging.Error(err);
+    clearTimeout(recoveryTimer);
+    recoveryTimer = setTimeout(
+      () => runInBackground(updateTimer),
+      RetryDelayMs,
+    ).unref();
+  });
+}
 
 /**
  * Updates the timer for the next task execution
@@ -259,7 +276,7 @@ export async function updateTimer() {
       clearTimeout(timer);
     }
     timer = setTimeout(
-      () => void runTasks(),
+      () => runInBackground(runTasks),
       Math.min(score - Date.now(), MaxTimerDelayMs),
     ).unref();
   }
