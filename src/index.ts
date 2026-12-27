@@ -293,8 +293,8 @@ const TakeDueTasksScript = `
 if redis.call("EXISTS", KEYS[2]) == 1 then
   return redis.call("LRANGE", KEYS[2], 1, -1)
 end
-local due = redis.call("ZRANGEBYSCORE", KEYS[1], 0, ARGV[1])
-redis.call("ZREMRANGEBYSCORE", KEYS[1], 0, ARGV[1])
+local due = redis.call("ZRANGEBYSCORE", KEYS[1], "-inf", ARGV[1])
+redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[1])
 redis.call("RPUSH", KEYS[2], "taken")
 for _, task in ipairs(due) do
   redis.call("RPUSH", KEYS[2], task)

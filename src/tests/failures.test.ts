@@ -6,6 +6,7 @@ import {
   addTask,
   disableListener,
   enableListener,
+  runTasks,
   setHandler,
   updateTimer,
 } from "../index";
@@ -44,6 +45,28 @@ async function withSubscribers(body: (opened: Redis[]) => Promise<void>) {
   } finally {
     client.duplicate = duplicate;
   }
+}
+
+/**
+ * Runs `body` while counting the takes, and rejects the hundredth so that a
+ * listener that takes in a loop fails the test instead of hanging the run.
+ */
+async function countTakes(body: () => Promise<void>): Promise<number> {
+  const client = await GetClient();
+  const send = client.eval.bind(client);
+  let takes = 0;
+  Reflect.set(client, "eval", (...args: Parameters<typeof send>) => {
+    if (args[1] === 2 && ++takes >= 100) {
+      return Promise.reject(new Error("the listener takes in a loop"));
+    }
+    return send(...args);
+  });
+  try {
+    await body();
+  } finally {
+    Reflect.set(client, "eval", send);
+  }
+  return takes;
 }
 
 describe("Redis Scheduler - Redis failures", () => {
@@ -110,6 +133,26 @@ describe("Redis Scheduler - Redis failures", () => {
     } finally {
       await disableListener();
     }
+  });
+});
+
+describe("Redis Scheduler - due times outside the queue's clock", () => {
+  beforeEach(clearQueue);
+  afterEach(async () => {
+    mock.restoreAll();
+    await clearQueue();
+  });
+
+  it("should run a task with a negative due time once", async () => {
+    const results = new Array<string>();
+    setHandler("test-past", (taskInfo) => {
+      results.push(taskInfo);
+    });
+
+    await addTask("test-past", -1, "negative");
+    await countTakes(runTasks);
+
+    expect(results).to.deep.equal(["negative"]);
   });
 });
 
