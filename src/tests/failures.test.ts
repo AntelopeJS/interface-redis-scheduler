@@ -254,4 +254,22 @@ describe("Redis Scheduler - subscriber connection", () => {
       }
     });
   });
+
+  it("should read the queue again when the subscriber reconnects", async () => {
+    const ran = firstRun("test-reconnect");
+    await withSubscribers(async (opened) => {
+      await enableListener();
+      try {
+        await delay(20);
+        const client = await GetClient();
+        await client.zadd(RedisKey, Date.now() - 1, "test-reconnect:missed");
+
+        opened[0].emit("ready");
+
+        expect(await ran).to.equal("missed");
+      } finally {
+        await disableListener();
+      }
+    });
+  });
 });

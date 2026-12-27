@@ -123,6 +123,7 @@ export async function enableListener() {
       runInBackground(updateTimer);
     }
   });
+  subscriber.on("ready", () => runInBackground(updateTimer));
 
   runInBackground(updateTimer);
 }
