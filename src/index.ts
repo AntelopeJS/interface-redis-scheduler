@@ -69,8 +69,31 @@ export function setHandler(handlerName: string, handler: HandlerType) {
   proxy.register(handlerName, handler);
 }
 
-/** Redis subscriber client for receiving task updates */
-let subscriber: Redis;
+/** Subscriber connection, from enableListener() until disableListener() */
+let subscriber: Promise<Redis> | undefined;
+
+async function openSubscriber(): Promise<Redis> {
+  const connection = (await GetClient()).duplicate({ lazyConnect: true });
+  connection.on("error", (err) => Logging.Error(err));
+  try {
+    await connection.connect();
+    await connection.subscribe(SchedulerChannel);
+  } catch (err) {
+    connection.disconnect();
+    subscriber = undefined;
+    throw err;
+  }
+  connection.on("message", (channel, message) => {
+    if (channel !== SchedulerChannel) {
+      return;
+    }
+    if (message === SchedulerUpdateMessage) {
+      runInBackground(updateTimer);
+    }
+  });
+  connection.on("ready", () => runInBackground(updateTimer));
+  return connection;
+}
 
 const AddTaskScript = `
 redis.call("ZADD", KEYS[1], ARGV[1], ARGV[2])
@@ -80,6 +103,12 @@ if first[1] == ARGV[2] or tonumber(first[2]) <= tonumber(ARGV[3]) then
 end
 return 0
 `;
+
+function publishUpdate(client: Redis): void {
+  client
+    .publish(SchedulerChannel, SchedulerUpdateMessage)
+    .catch((err: unknown) => Logging.Error(err));
+}
 
 function createTaskMember(handlerName: string, taskInfo: string): string {
   return `${handlerName}:${taskInfo}`;
@@ -105,23 +134,14 @@ function createTaskMember(handlerName: string, taskInfo: string): string {
  * ```
  */
 export async function enableListener() {
-  subscriber = (await GetClient()).duplicate({ lazyConnect: true });
-  await subscriber.connect();
-  await subscriber.subscribe(SchedulerChannel);
-  subscriber.on("message", (channel, message) => {
-    if (channel !== SchedulerChannel) {
-      return;
-    }
-    if (message === SchedulerUpdateMessage) {
-      void updateTimer();
-    }
-  });
-
-  void updateTimer();
+  subscriber ??= openSubscriber();
+  await subscriber;
+  runInBackground(updateTimer);
 }
 
 /**
- * Closes the Redis notification subscriber after enableListener() has completed.
+ * Closes the Redis notification subscriber that enableListener() opened, and
+ * rejects when there is none.
  * This does not clear the pending timer, stop running handlers, or await task completion.
  * Tasks may continue to execute and schedule further timer checks; this is not a full shutdown.
  *
@@ -137,7 +157,12 @@ export async function enableListener() {
  * ```
  */
 export async function disableListener() {
-  await subscriber.quit();
+  const opened = subscriber;
+  if (!opened) {
+    throw new Error("SchedulerUtil listener is not enabled");
+  }
+  subscriber = undefined;
+  await (await opened).quit();
 }
 
 /**
@@ -186,8 +211,8 @@ export async function addTask(
     createTaskMember(handlerName, taskInfo),
     Date.now(),
   );
-  if (firstTaskChangedOrDue === 1 && !locked) {
-    void client.publish(SchedulerChannel, SchedulerUpdateMessage);
+  if (firstTaskChangedOrDue === 1) {
+    publishUpdate(client);
   }
 }
 
@@ -227,6 +252,23 @@ export async function removeTask(handlerName: string, taskInfo: string) {
 let locked = false;
 /** Timer for scheduling the next task check */
 let timer: NodeJS.Timeout;
+/** Timer that reads the queue again after a background run failed */
+let recoveryTimer: NodeJS.Timeout | undefined;
+
+/**
+ * Runs a step that has no caller to reject to: a failure is logged, and the
+ * queue is read again {@link RetryDelayMs} later
+ */
+function runInBackground(step: () => Promise<void>): void {
+  step().catch((err: unknown) => {
+    Logging.Error(err);
+    clearTimeout(recoveryTimer);
+    recoveryTimer = setTimeout(
+      () => runInBackground(updateTimer),
+      RetryDelayMs,
+    ).unref();
+  });
+}
 
 /**
  * Updates the timer for the next task execution
@@ -235,27 +277,35 @@ let timer: NodeJS.Timeout;
  * queued in Redis when the process exits first.
  */
 export async function updateTimer() {
+  if (await armTimer()) {
+    await runTasks();
+  }
+}
+
+/**
+ * Arms the timer for the first queued task, unless a batch runs
+ * @returns whether that task is already due
+ */
+async function armTimer(): Promise<boolean> {
   if (locked) {
-    return;
+    return false;
   }
 
   const client = await GetClient();
   const [, scoreValue] = await client.zrange(RedisKey, 0, 0, "WITHSCORES");
   if (scoreValue === undefined) {
-    return;
+    return false;
   }
-  const score = Number(scoreValue);
+  const score = Number(scoreValue.replace("inf", "Infinity"));
   if (score < Date.now()) {
-    await runTasks();
-  } else {
-    if (timer) {
-      clearTimeout(timer);
-    }
-    timer = setTimeout(
-      () => void runTasks(),
-      Math.min(score - Date.now(), MaxTimerDelayMs),
-    ).unref();
+    return true;
   }
+  clearTimeout(timer);
+  timer = setTimeout(
+    () => runInBackground(runTasks),
+    Math.min(score - Date.now(), MaxTimerDelayMs),
+  ).unref();
+  return false;
 }
 
 /**
@@ -269,8 +319,8 @@ const TakeDueTasksScript = `
 if redis.call("EXISTS", KEYS[2]) == 1 then
   return redis.call("LRANGE", KEYS[2], 1, -1)
 end
-local due = redis.call("ZRANGEBYSCORE", KEYS[1], 0, ARGV[1])
-redis.call("ZREMRANGEBYSCORE", KEYS[1], 0, ARGV[1])
+local due = redis.call("ZRANGEBYSCORE", KEYS[1], "-inf", ARGV[1])
+redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[1])
 redis.call("RPUSH", KEYS[2], "taken")
 for _, task in ipairs(due) do
   redis.call("RPUSH", KEYS[2], task)
@@ -296,20 +346,22 @@ async function takeDueTasks(client: Redis): Promise<string[]> {
  * This is called internally by the timer when tasks are due for execution
  * It includes automatic retry logic for failed tasks
  * While a batch runs in this process, it returns at once, so one listener runs
- * one handler at a time; a batch that resolves ends with updateTimer, which
- * runs the tasks that fell due meanwhile, and one that rejects arms no timer
+ * one handler at a time. After a batch, it starts the next one while tasks are
+ * due, then arms the timer. A failure rejects the call; the scheduler's own
+ * calls log it and read the queue again later
  */
 export async function runTasks() {
   if (locked) {
     return;
   }
-  locked = true;
-  try {
-    await runDueTasks();
-  } finally {
-    locked = false;
-  }
-  await updateTimer();
+  do {
+    locked = true;
+    try {
+      await runDueTasks();
+    } finally {
+      locked = false;
+    }
+  } while ((await armTimer()) && !locked);
 }
 
 async function runDueTasks() {
@@ -335,6 +387,7 @@ async function runDueTasks() {
             Date.now() + RetryDelayMs,
             `RETRY-${retryCount + 1}:${m[2]}:${m[3]}`,
           )
+          .then(() => publishUpdate(client))
           .catch((writeErr: unknown) => Logging.Error(writeErr));
       }
     }
