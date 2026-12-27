@@ -81,6 +81,12 @@ end
 return 0
 `;
 
+function publishUpdate(client: Redis): void {
+  client
+    .publish(SchedulerChannel, SchedulerUpdateMessage)
+    .catch((err: unknown) => Logging.Error(err));
+}
+
 function createTaskMember(handlerName: string, taskInfo: string): string {
   return `${handlerName}:${taskInfo}`;
 }
@@ -187,7 +193,7 @@ export async function addTask(
     Date.now(),
   );
   if (firstTaskChangedOrDue === 1 && !locked) {
-    void client.publish(SchedulerChannel, SchedulerUpdateMessage);
+    publishUpdate(client);
   }
 }
 
