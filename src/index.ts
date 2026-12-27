@@ -69,8 +69,31 @@ export function setHandler(handlerName: string, handler: HandlerType) {
   proxy.register(handlerName, handler);
 }
 
-/** Redis subscriber client for receiving task updates */
-let subscriber: Redis;
+/** Subscriber connection, from enableListener() until disableListener() */
+let subscriber: Promise<Redis> | undefined;
+
+async function openSubscriber(): Promise<Redis> {
+  const connection = (await GetClient()).duplicate({ lazyConnect: true });
+  connection.on("error", (err) => Logging.Error(err));
+  try {
+    await connection.connect();
+    await connection.subscribe(SchedulerChannel);
+  } catch (err) {
+    connection.disconnect();
+    subscriber = undefined;
+    throw err;
+  }
+  connection.on("message", (channel, message) => {
+    if (channel !== SchedulerChannel) {
+      return;
+    }
+    if (message === SchedulerUpdateMessage) {
+      runInBackground(updateTimer);
+    }
+  });
+  connection.on("ready", () => runInBackground(updateTimer));
+  return connection;
+}
 
 const AddTaskScript = `
 redis.call("ZADD", KEYS[1], ARGV[1], ARGV[2])
@@ -111,20 +134,8 @@ function createTaskMember(handlerName: string, taskInfo: string): string {
  * ```
  */
 export async function enableListener() {
-  subscriber = (await GetClient()).duplicate({ lazyConnect: true });
-  subscriber.on("error", (err) => Logging.Error(err));
-  await subscriber.connect();
-  await subscriber.subscribe(SchedulerChannel);
-  subscriber.on("message", (channel, message) => {
-    if (channel !== SchedulerChannel) {
-      return;
-    }
-    if (message === SchedulerUpdateMessage) {
-      runInBackground(updateTimer);
-    }
-  });
-  subscriber.on("ready", () => runInBackground(updateTimer));
-
+  subscriber ??= openSubscriber();
+  await subscriber;
   runInBackground(updateTimer);
 }
 
@@ -145,7 +156,12 @@ export async function enableListener() {
  * ```
  */
 export async function disableListener() {
-  await subscriber.quit();
+  const opened = subscriber;
+  if (!opened) {
+    throw new Error("SchedulerUtil listener is not enabled");
+  }
+  subscriber = undefined;
+  await (await opened).quit();
 }
 
 /**

@@ -272,4 +272,14 @@ describe("Redis Scheduler - subscriber connection", () => {
       }
     });
   });
+
+  it("should open one subscriber when enableListener is called twice", async () => {
+    await withSubscribers(async (opened) => {
+      await Promise.all([enableListener(), enableListener()]);
+      await enableListener();
+      await disableListener();
+
+      expect(opened).to.have.length(1);
+    });
+  });
 });
