@@ -7,7 +7,7 @@
 (* A listener sends every command on the one ioredis client GetClient()    *)
 (* returns, so Redis applies them and the listener handles their replies   *)
 (* in the order it sent them (fifo). GetClient() returns a promise that is *)
-(* already resolved once enableListener() ran (index.ts:76), so the await  *)
+(* already resolved once enableListener() ran (index.ts:79), so the await  *)
 (* on it is a microtask: nothing else runs before the command after it is  *)
 (* sent, and that send is part of the step that awaited GetClient(). Each  *)
 (* other await is one step. Redis applying a command and the listener      *)
@@ -28,14 +28,14 @@ CONSTANTS
   MaxRetries,    \* MaxRetries (index.ts:19)
   RetryDelay,    \* RetryDelayMs (index.ts:20), in ticks
   MaxTimerDelay, \* MaxTimerDelayMs (index.ts:21), in ticks
-  TakeScript     \* TRUE: the take is one Lua script (index.ts:324-336); FALSE: the
+  TakeScript     \* TRUE: the take is one Lua script (index.ts:354-366); FALSE: the
                  \* take before #26, ZRANGEBYSCORE then ZREM of what it read
 
 Tasks == 1..TaskCount
 
-(* <<t, 0>> is the member handler:info that addTask writes (index.ts:112-114, *)
-(* 206-213); <<t, n>> is the member RETRY-n:handler:info a failed      *)
-(* attempt writes (index.ts:390-397).                                     *)
+(* <<t, 0>> is the member handler:info that addTask writes (index.ts:122-125, *)
+(* 231-238); <<t, n>> is the member RETRY-n:handler:info a failed      *)
+(* attempt writes (index.ts:420-427).                                     *)
 Members == Tasks \X (0..MaxRetries)
 
 (* A schedule is a member and the score one write gave it. Every write in *)
@@ -54,8 +54,8 @@ VARIABLES
   zset,      \* SchedulerUtil.Tasks: each queued member and its score
   cops,      \* commands the app process sent and Redis has not applied yet
   inbox,     \* "update" messages a listener's subscriber got and has not handled yet
-  locked,    \* each listener's locked flag (index.ts:258)
-  timer,     \* the tick each listener's armed timer fires at, or NoTimer (index.ts:260)
+  locked,    \* each listener's locked flag (index.ts:288)
+  timer,     \* the tick each listener's armed timer fires at, or NoTimer (index.ts:290)
   fifo,      \* each listener's commands on its Redis connection, in the order sent
   busy,      \* each listener's runTasks calls waiting on a task handler
   addState,  \* per task: "no", "sent" (zadd in flight) or "done" (addTask resolved)
@@ -77,11 +77,11 @@ vars == <<now, zset, cops, inbox, locked, timer, fifo, busy, addState,
 Cont(k, m, s, rest) == [k |-> k, m |-> m, s |-> s, rest |-> rest]
 
 (* updateTimer() passed `if (locked)` and sent ZRANGE key 0 0            *)
-(* (index.ts:295-301).                                                    *)
+(* (index.ts:325-331).                                                    *)
 ZrangeSent == Cont("zrange", NoMember, 0, {})
 
 (* runTasks() set locked and sent the take script with Date.now()        *)
-(* (index.ts:360-364, 375, 344).                                         *)
+(* (index.ts:390-394, 405, 374).                                         *)
 TakeSent(at) == Cont("take", NoMember, at, {})
 
 Kinds == {"zrange", "take", "zrem", "retry", "handler"}
@@ -126,7 +126,7 @@ Min(a, b) == IF a <= b THEN a ELSE b
 RemoveAt(s, i) == SubSeq(s, 1, i - 1) \o SubSeq(s, i + 1, Len(s))
 
 (* AddTaskScript answers 1 when m, written at score s, comes first in  *)
-(* the queue or the first member is already due (index.ts:97-104). Redis  *)
+(* the queue or the first member is already due (index.ts:100-110). Redis  *)
 (* orders equal scores by member name, which the model does not track,   *)
 (* so a tie allows both answers.                                         *)
 PublishAfterWrite(z, m, s) ==
@@ -152,7 +152,7 @@ Init ==
   /\ inbox = [l \in Listeners |-> 0]
   /\ locked = [l \in Listeners |-> FALSE]
   /\ timer = [l \in Listeners |-> NoTimer]
-  /\ fifo = [l \in Listeners |-> <<ZrangeSent>>]                 \* index.ts:145
+  /\ fifo = [l \in Listeners |-> <<ZrangeSent>>]                 \* index.ts:170
   /\ busy = [l \in Listeners |-> <<>>]
   /\ removed = {}
   /\ cancelled = {}
