@@ -281,6 +281,34 @@ describe("Redis Scheduler - subscriber connection", () => {
     });
   });
 
+  it("should keep the new subscriber when an earlier attempt fails", async () => {
+    await withSubscribers(async () => {
+      const client = await GetClient();
+      const duplicate = client.duplicate.bind(client);
+      let attempts = 0;
+      client.duplicate = (override) => {
+        const connection = duplicate(override);
+        if (++attempts === 1) {
+          mock.method(connection, "connect", () =>
+            Promise.reject(new Error("connect ECONNREFUSED")),
+          );
+        }
+        return connection;
+      };
+
+      const first = enableListener().catch(() => "failed");
+      const stopped = disableListener().catch(() => "failed");
+      const second = enableListener();
+
+      expect(await Promise.all([first, stopped])).to.deep.equal([
+        "failed",
+        "failed",
+      ]);
+      await second;
+      await disableListener();
+    });
+  });
+
   it("should open one subscriber when enableListener is called twice", async () => {
     await withSubscribers(async (opened) => {
       await Promise.all([enableListener(), enableListener()]);
