@@ -5,18 +5,18 @@
 EXTENDS SchedulerState
 
 (* After a batch member settles, runTasks hands the next one to its       *)
-(* handler (index.ts:376-385), or clears locked and reads the queue,       *)
-(* which sends ZRANGE (index.ts:367-370, 295-301). The handler's own work *)
+(* handler (index.ts:406-415), or clears locked and reads the queue,       *)
+(* which sends ZRANGE (index.ts:397-400, 325-331). The handler's own work *)
 (* is the busy step that follows.                                         *)
 NextMember(l, base, rest, queue) ==
   IF rest = {}
-  THEN /\ locked' = [locked EXCEPT ![l] = FALSE]                 \* index.ts:368
-       /\ fifo' = [fifo EXCEPT ![l] = Append(queue, ZrangeSent)] \* index.ts:370
+  THEN /\ locked' = [locked EXCEPT ![l] = FALSE]                 \* index.ts:398
+       /\ fifo' = [fifo EXCEPT ![l] = Append(queue, ZrangeSent)] \* index.ts:400
        /\ busy' = [busy EXCEPT ![l] = base]
        /\ UNCHANGED attempts
   ELSE LET p == NextOf(rest) IN
        /\ busy' = [busy EXCEPT ![l] = Append(base,
-                     Cont("handler", p[1], p[2], rest \ {p}))]  \* index.ts:385
+                     Cont("handler", p[1], p[2], rest \ {p}))]  \* index.ts:415
        /\ fifo' = [fifo EXCEPT ![l] = queue]
        /\ attempts' = [attempts EXCEPT ![p[1][1]] = @ + 1]
        /\ UNCHANGED locked
@@ -26,8 +26,8 @@ NextMember(l, base, rest, queue) ==
 (* What a step of the app leaves alone, apart from what it names.         *)
 AppKeeps == <<now, inbox, locked, timer, fifo, busy, takes, attempts, outcome>>
 
-(* addTask: the handler is registered (index.ts:207), AddTaskScript is   *)
-(* sent (index.ts:211-219).                                              *)
+(* addTask: the handler is registered (index.ts:232), AddTaskScript is   *)
+(* sent (index.ts:236-245).                                              *)
 AddTaskCall(t) ==
   /\ addState[t] = "no"
   /\ addState' = [addState EXCEPT ![t] = "sent"]
@@ -37,7 +37,7 @@ AddTaskCall(t) ==
 
 (* Redis runs AddTaskScript; addTask sends the publish when the member   *)
 (* comes first or the first member is due, since the app process runs no *)
-(* batch (index.ts:220-222).                                              *)
+(* batch (index.ts:246-248).                                              *)
 AddTaskZadd(t) ==
   /\ [op |-> "zadd", t |-> t] \in cops
   /\ Write(<<t, 0>>, t)
@@ -50,7 +50,7 @@ AddTaskZadd(t) ==
 
 (* The app reschedules: addTask again with the same handler and info,    *)
 (* due one tick later, so the zadd moves the member's score              *)
-(* (index.ts:207-219).                                                    *)
+(* (index.ts:232-245).                                                    *)
 RescheduleCall(t) ==
   /\ t \in Reschedulable \ rescheduled
   /\ addState[t] = "done"
@@ -61,7 +61,7 @@ RescheduleCall(t) ==
 
 (* Redis applies the reschedule's zadd, which stores the member again if *)
 (* a batch already took it; addTask sends the publish when the member   *)
-(* comes first or the first member is due (index.ts:220-222).            *)
+(* comes first or the first member is due (index.ts:246-248).            *)
 RescheduleZadd(t) ==
   /\ [op |-> "rezadd", t |-> t] \in cops
   /\ Write(<<t, 0>>, t + 1)
@@ -72,7 +72,7 @@ RescheduleZadd(t) ==
   /\ UNCHANGED AppKeeps
 
 (* Redis applies a publish: every subscribed listener gets "update"      *)
-(* (index.ts:80).                                                         *)
+(* (index.ts:83).                                                         *)
 Publish(t) ==
   \E op \in {"publish", "republish"} :
     /\ [op |-> op, t |-> t] \in cops
@@ -81,7 +81,7 @@ Publish(t) ==
     /\ UNCHANGED <<now, zset, locked, timer, fifo, busy, addState, removed,
                    cancelled, rescheduled, written, retired, takes, attempts, outcome>>
 
-(* removeTask sends zrem (index.ts:253-254).                              *)
+(* removeTask sends zrem (index.ts:279-284).                              *)
 RemoveTaskCall(t) ==
   /\ t \in Removable \ removed
   /\ addState[t] = "done"
@@ -90,8 +90,8 @@ RemoveTaskCall(t) ==
   /\ UNCHANGED <<zset, addState, cancelled, rescheduled, written, retired>>
   /\ UNCHANGED AppKeeps
 
-(* zrem deletes the original member only, never a RETRY- member          *)
-(* (index.ts:254, 112-114).                                                 *)
+(* zrem deletes the task's own entry only, never a retry's               *)
+(* (index.ts:280-284, 122-125).                                          *)
 RemoveTaskZrem(t) ==
   /\ [op |-> "zrem", t |-> t] \in cops
   /\ cops' = cops \ {[op |-> "zrem", t |-> t]}
@@ -109,7 +109,7 @@ RemoveTaskZrem(t) ==
 ListenerKeeps == <<now, cops, addState, removed, cancelled, rescheduled>>
 
 (* The subscriber's "message" handler calls updateTimer, which returns at *)
-(* once while locked and sends ZRANGE otherwise (index.ts:85-92, 295-301).   *)
+(* once while locked and sends ZRANGE otherwise (index.ts:88-95, 325-331).   *)
 NotifyUpdate(l) ==
   /\ inbox[l] > 0
   /\ inbox' = [inbox EXCEPT ![l] = @ - 1]
@@ -119,36 +119,36 @@ NotifyUpdate(l) ==
   /\ UNCHANGED ListenerKeeps
 
 (* The armed timer calls runTasks, which returns at once while locked,   *)
-(* and otherwise sets locked and sends the take (index.ts:311,            *)
-(* 359-364, 375).                                                         *)
+(* and otherwise sets locked and sends the take (index.ts:341,            *)
+(* 389-394, 405).                                                         *)
 TimerFires(l) ==
   /\ timer[l] # NoTimer
   /\ timer[l] <= now
   /\ timer' = [timer EXCEPT ![l] = NoTimer]
-  /\ IF locked[l]                                                 \* index.ts:360-362
+  /\ IF locked[l]                                                 \* index.ts:390-392
      THEN UNCHANGED <<locked, fifo>>
-     ELSE /\ locked' = [locked EXCEPT ![l] = TRUE]                \* index.ts:364
+     ELSE /\ locked' = [locked EXCEPT ![l] = TRUE]                \* index.ts:394
           /\ fifo' = [fifo EXCEPT ![l] = Append(@, TakeSent(now))]
   /\ UNCHANGED <<zset, inbox, busy, written, retired, takes, attempts, outcome>>
   /\ UNCHANGED ListenerKeeps
 
 (* ZRANGE WITHSCORES answers with the first member and its score in one  *)
-(* reply (index.ts:301). No member ends updateTimer with no timer armed   *)
-(* (index.ts:302-304). A past score calls runTasks now, leaving any armed *)
-(* timer armed, and runTasks returns at once while locked (index.ts:306- *)
-(* 308, 360-362). A later one replaces the armed timer (index.ts:309-314). *)
+(* reply (index.ts:331). No member ends updateTimer with no timer armed   *)
+(* (index.ts:332-334). A past score calls runTasks now, leaving any armed *)
+(* timer armed, and runTasks returns at once while locked (index.ts:336- *)
+(* 338, 390-392). A later one replaces the armed timer (index.ts:339-344). *)
 ZrangeReply(l) ==
   /\ fifo[l] # <<>>
   /\ Head(fifo[l]).k = "zrange"
   /\ IF DOMAIN zset = {}
      THEN /\ fifo' = [fifo EXCEPT ![l] = Tail(@)]
           /\ UNCHANGED <<locked, timer>>
-     ELSE IF zset[First(zset)] < now /\ locked[l]                  \* index.ts:360-362
+     ELSE IF zset[First(zset)] < now /\ locked[l]                  \* index.ts:390-392
      THEN /\ fifo' = [fifo EXCEPT ![l] = Tail(@)]
           /\ UNCHANGED <<locked, timer>>
      ELSE IF zset[First(zset)] < now
      THEN /\ fifo' = [fifo EXCEPT ![l] = Append(Tail(@), TakeSent(now))]
-          /\ locked' = [locked EXCEPT ![l] = TRUE]                \* index.ts:364
+          /\ locked' = [locked EXCEPT ![l] = TRUE]                \* index.ts:394
           /\ UNCHANGED timer
      ELSE /\ fifo' = [fifo EXCEPT ![l] = Tail(@)]
           /\ timer' = [timer EXCEPT ![l] = Min(zset[First(zset)], now + MaxTimerDelay)]
@@ -158,7 +158,7 @@ ZrangeReply(l) ==
 
 (* The take answers. With TakeScript, Redis removed and returned every   *)
 (* member scored at or before the Date.now() it was sent with, in one    *)
-(* step (index.ts:324-336). Without it, as before #26, ZRANGEBYSCORE      *)
+(* step (index.ts:354-366). Without it, as before #26, ZRANGEBYSCORE      *)
 (* only reads them; an empty read ends the batch, any other sends ZREM of *)
 (* the members it read (a8d9d8c^ index.ts:250-252).                       *)
 TakeReply(l) ==
@@ -189,7 +189,7 @@ ZremReply(l) ==
   /\ UNCHANGED ListenerKeeps
 
 (* The retry zadd answers, the listener publishes "update" for it        *)
-(* (index.ts:390-397), and the loop moves on.                             *)
+(* (index.ts:420-427), and the loop moves on.                             *)
 RetryZaddReply(l) ==
   /\ fifo[l] # <<>>
   /\ Head(fifo[l]).k = "retry"
@@ -200,7 +200,7 @@ RetryZaddReply(l) ==
   /\ UNCHANGED <<inbox, timer, takes, outcome>>
   /\ UNCHANGED <<now, addState, removed, cancelled, rescheduled>>
 
-(* A handler returns (index.ts:385).                                     *)
+(* A handler returns (index.ts:415).                                     *)
 HandlerReturns(l) ==
   \E i \in 1..Len(busy[l]) :
     LET c == busy[l][i] IN
@@ -209,14 +209,14 @@ HandlerReturns(l) ==
     /\ UNCHANGED <<zset, inbox, timer, written, retired, takes>>
     /\ UNCHANGED ListenerKeeps
 
-(* A handler throws (index.ts:386-398): below MaxRetries the task is     *)
+(* A handler throws (index.ts:416-428): below MaxRetries the task is     *)
 (* queued again as RETRY-n+1 RetryDelay later, else it is dropped.       *)
 HandlerThrows(l) ==
   \E i \in 1..Len(busy[l]) :
     LET c == busy[l][i]
         n == c.m[2]
     IN
-    IF n < MaxRetries                                             \* index.ts:388-389
+    IF n < MaxRetries                                             \* index.ts:418-419
     THEN /\ busy' = [busy EXCEPT ![l] = RemoveAt(@, i)]
          /\ fifo' = [fifo EXCEPT ![l] = Append(@,
                Cont("retry", <<c.m[1], n + 1>>, now + RetryDelay, c.rest))]
@@ -283,13 +283,13 @@ AttemptsBounded == \A t \in Tasks : attempts[t] <= (MaxRetries + 1) * Runs(t)
 
 (* A task is given up only after its handler ran MaxRetries + 1 times:  *)
 (* runTasks "includes automatic retry logic for failed tasks"            *)
-(* (index.ts:353). With AttemptsBounded, a task never rescheduled is     *)
+(* (index.ts:383). With AttemptsBounded, a task never rescheduled is     *)
 (* given up after exactly MaxRetries + 1 runs.                           *)
 RetriedBeforeGivingUp ==
   \A t \in Tasks : outcome[t] = "exhausted" => attempts[t] >= MaxRetries + 1
 
 (* A listener runs one task handler at a time: locked exists "to prevent *)
-(* concurrent task execution" (index.ts:257-258, 360-362).               *)
+(* concurrent task execution" (index.ts:287-288, 390-392).               *)
 NoOverlapOnInstance == \A l \in Listeners : Len(busy[l]) <= 1
 
 (* Nothing is left queued, and every added task that removeTask did not *)

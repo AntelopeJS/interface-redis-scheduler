@@ -27,6 +27,9 @@ const MaxTimerDelayMs = 86400000;
 const TakenKeyPrefix = `{${RedisKey}}:taken:`;
 const TakenRecordTtlMs = 300000;
 const RetryPattern = /^(?:RETRY-(\d)+:)?([^:]*):(.*)$/s;
+const EntryPattern = /^()([^:]*):(.*)$/s;
+/** A handler name that an entry's reader would take for a retry count */
+const RetryNamePattern = /^RETRY-\d+$/;
 
 /** Map of registered task handlers by name */
 const handlers = new Map<string, HandlerType>();
@@ -95,6 +98,9 @@ async function openSubscriber(): Promise<Redis> {
 }
 
 const AddTaskScript = `
+if ARGV[4] ~= ARGV[2] then
+  redis.call("ZREM", KEYS[1], ARGV[4])
+end
 redis.call("ZADD", KEYS[1], ARGV[1], ARGV[2])
 local first = redis.call("ZRANGE", KEYS[1], 0, 0, "WITHSCORES")
 if first[1] == ARGV[2] or tonumber(first[2]) <= tonumber(ARGV[3]) then
@@ -109,8 +115,27 @@ function publishUpdate(client: Redis): void {
     .catch((err: unknown) => Logging.Error(err));
 }
 
+/**
+ * The entry of a task. A handler named like a retry prefix gets an explicit
+ * count of zero in front, so that its name is not read as the count.
+ */
 function createTaskMember(handlerName: string, taskInfo: string): string {
-  return `${handlerName}:${taskInfo}`;
+  const member = `${handlerName}:${taskInfo}`;
+  return RetryNamePattern.test(handlerName) ? `RETRY-0:${member}` : member;
+}
+
+/**
+ * Splits an entry into retry count, handler name and info. Entries queued
+ * without the count of zero start with a registered name that reads as a
+ * count, followed by no registered name.
+ */
+function parseTaskMember(member: string): RegExpMatchArray | null {
+  const retry = member.match(RetryPattern);
+  const isUnprefixed =
+    retry &&
+    !handlers.has(retry[2]) &&
+    handlers.has(member.slice(0, member.indexOf(":")));
+  return isUnprefixed ? member.match(EntryPattern) : retry;
 }
 
 /**
@@ -216,6 +241,7 @@ export async function addTask(
     dueTime,
     createTaskMember(handlerName, taskInfo),
     Date.now(),
+    `${handlerName}:${taskInfo}`,
   );
   if (firstTaskChangedOrDue === 1) {
     publishUpdate(client);
@@ -251,7 +277,11 @@ export async function removeTask(handlerName: string, taskInfo: string) {
     throw new Error(`Unknown SchedulerUtil handler: ${handlerName}`);
   }
   const client = await GetClient();
-  await client.zrem(RedisKey, createTaskMember(handlerName, taskInfo));
+  await client.zrem(
+    RedisKey,
+    createTaskMember(handlerName, taskInfo),
+    `${handlerName}:${taskInfo}`,
+  );
 }
 
 /** Flag to prevent concurrent task execution */
@@ -374,7 +404,7 @@ async function runDueTasks() {
   const client = await GetClient();
   const tasks = await takeDueTasks(client);
   for (const task of tasks) {
-    const m = task.match(RetryPattern);
+    const m = parseTaskMember(task);
     if (!m) {
       Logging.Error(
         `SchedulerUtil dropped a due entry that is not "handlerName:taskInfo": ${JSON.stringify(task)}`,

@@ -75,6 +75,8 @@ await disableListener();
 
 - Handler names must not contain `:`, which delimits the sorted-set member
   format `handlerName:taskInfo`. `setHandler` throws otherwise.
+- The entry of a handler named `RETRY-<digits>` starts with `RETRY-0:`, so
+  that its name is not read as a retry count.
 - `addTask` and `removeTask` reject with `Unknown SchedulerUtil handler: <name>`
   for a handler name not registered in the current process. Call `setHandler`
   before you schedule.
