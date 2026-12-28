@@ -1,6 +1,6 @@
 {
   "name": "@antelopejs/interface-redis-scheduler",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "AntelopeJS interface for scheduling tasks on Redis, with retries on failure",
   "keywords": [
     "antelopejs",

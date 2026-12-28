@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.2.0
+
+[compare changes](https://github.com/AntelopeJS/interface-redis-scheduler/compare/v0.1.1...v0.2.0)
+
+### 🩹 Fixes
+
+- Recover from Redis errors and fix eight more scheduler defects ([#147](https://github.com/AntelopeJS/interface-redis-scheduler/pull/147))
+- Keep the newer subscriber, document the ACL keys and repair four tests ([#149](https://github.com/AntelopeJS/interface-redis-scheduler/pull/149))
+- Run the tasks of a handler named RETRY-<digits> ([#150](https://github.com/AntelopeJS/interface-redis-scheduler/pull/150))
+- **deps:** Move to interface-redis 0.2 ([#152](https://github.com/AntelopeJS/interface-redis-scheduler/pull/152))
+
+### 📦 Build
+
+- **deps:** Update the AntelopeJS module locks ([#146](https://github.com/AntelopeJS/interface-redis-scheduler/pull/146))
+- **deps:** Update the AntelopeJS module locks ([#151](https://github.com/AntelopeJS/interface-redis-scheduler/pull/151))
+
+### 🏡 Chore
+
+- **deps:** Update antelopejs packages ([#145](https://github.com/AntelopeJS/interface-redis-scheduler/pull/145))
+- **deps:** Update non-major dependencies ([#148](https://github.com/AntelopeJS/interface-redis-scheduler/pull/148))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.1.1
 
 [compare changes](https://github.com/AntelopeJS/interface-redis-scheduler/compare/v0.1.0...v0.1.1)
