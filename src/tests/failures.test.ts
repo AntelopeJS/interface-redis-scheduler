@@ -274,7 +274,7 @@ describe("Redis Scheduler - subscriber connection", () => {
 
         opened[0].emit("ready");
 
-        expect(await ran).to.equal("missed");
+        expect(await Promise.race([ran, delay(200)])).to.equal("missed");
       } finally {
         await disableListener();
       }
