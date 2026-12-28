@@ -118,6 +118,8 @@ await disableListener();
   `updateTimer()`, so tasks can keep running after it returns. Do not use it as
   a pause, a drain, or a guarantee that no more tasks run: the public API has
   no operation that stops the timer. It rejects when no subscriber is open.
+- A Redis ACL user needs `~SchedulerUtil.Tasks`,
+  `~{SchedulerUtil.Tasks}:taken:*` (the take's record) and `&SchedulerUtil`.
 - Peer interfaces `@antelopejs/interface-core` and `@antelopejs/interface-redis`
   must be installed alongside this package.
 
