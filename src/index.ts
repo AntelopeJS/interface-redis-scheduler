@@ -80,7 +80,6 @@ async function openSubscriber(): Promise<Redis> {
     await connection.subscribe(SchedulerChannel);
   } catch (err) {
     connection.disconnect();
-    subscriber = undefined;
     throw err;
   }
   connection.on("message", (channel, message) => {
@@ -134,8 +133,15 @@ function createTaskMember(handlerName: string, taskInfo: string): string {
  * ```
  */
 export async function enableListener() {
-  subscriber ??= openSubscriber();
-  await subscriber;
+  const opening = (subscriber ??= openSubscriber());
+  try {
+    await opening;
+  } catch (err) {
+    if (subscriber === opening) {
+      subscriber = undefined;
+    }
+    throw err;
+  }
   runInBackground(updateTimer);
 }
 

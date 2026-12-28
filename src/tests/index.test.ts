@@ -76,6 +76,7 @@ describe("Redis Scheduler - addTask", () => {
       setHandler("test-overdue", resolve);
     });
     await enableListener();
+    await delay(20);
 
     try {
       const client = await GetClient();
@@ -127,6 +128,7 @@ describe("Redis Scheduler - enableListener / disableListener", () => {
     });
 
     await enableListener();
+    await delay(20);
     try {
       await addTask("test-listener", Date.now() - 1000, "notified");
       expect(await executed).to.equal("notified");
@@ -435,6 +437,7 @@ describe("Redis Scheduler - timer", () => {
     await client.zadd(RedisKey, Date.now() + 50, "test-timer-handle:soon");
     await runTasks();
     await fired;
+    await delay(10);
 
     const timeoutsBefore = liveTimeouts();
     await client.zadd(RedisKey, Date.now() + 60_000, "test-timer-handle:later");
