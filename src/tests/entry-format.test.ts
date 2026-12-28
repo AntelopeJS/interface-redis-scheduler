@@ -2,7 +2,7 @@ import { mock } from "node:test";
 import { expect } from "chai";
 import { GetClient } from "@antelopejs/interface-redis";
 import { Logging } from "@antelopejs/interface-core/logging";
-import { addTask, runTasks, setHandler } from "../index";
+import { addTask, removeTask, runTasks, setHandler } from "../index";
 
 const RedisKey = "SchedulerUtil.Tasks";
 const LineTerminators = [
@@ -62,5 +62,52 @@ describe("Redis Scheduler - entry format", () => {
     expect(lines).to.have.length(1);
     expect(lines[0]).to.include(String.raw`"no\nseparator"`);
     expect(results).to.deep.equal(["next"]);
+  });
+
+  it("should run a handler named like a retry prefix with its whole info", async () => {
+    const results = new Array<string[]>();
+    setHandler("test-inner", (info) => {
+      results.push(["test-inner", info]);
+    });
+    setHandler("RETRY-1", (info) => {
+      results.push(["RETRY-1", info]);
+    });
+
+    await addTask("RETRY-1", Date.now() - 2000, '{"a":1}');
+    await addTask("RETRY-1", Date.now() - 1000, "test-inner:x");
+    await runTasks();
+
+    expect(results).to.deep.equal([
+      ["RETRY-1", '{"a":1}'],
+      ["RETRY-1", "test-inner:x"],
+    ]);
+  });
+
+  it("should run a task queued before retry-like names were prefixed", async () => {
+    const results = new Array<string>();
+    setHandler("RETRY-2", (info) => {
+      results.push(info);
+    });
+    const client = await GetClient();
+    await client.zadd(RedisKey, Date.now() - 1000, 'RETRY-2:{"a":1}');
+
+    await runTasks();
+
+    expect(results).to.deep.equal(['{"a":1}']);
+  });
+
+  it("should reschedule and remove a task queued under its unprefixed entry", async () => {
+    setHandler("RETRY-3", () => {});
+    const client = await GetClient();
+    await client.zadd(RedisKey, Date.now() + 60000, "RETRY-3:job");
+
+    await addTask("RETRY-3", Date.now() + 120000, "job");
+    expect(await client.zrange(RedisKey, 0, -1)).to.deep.equal([
+      "RETRY-0:RETRY-3:job",
+    ]);
+
+    await client.zadd(RedisKey, Date.now() + 60000, "RETRY-3:job");
+    await removeTask("RETRY-3", "job");
+    expect(await client.zrange(RedisKey, 0, -1)).to.deep.equal([]);
   });
 });
