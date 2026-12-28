@@ -15,8 +15,8 @@ importers:
         specifier: ~0.5.1
         version: 0.5.6
       '@antelopejs/interface-redis':
-        specifier: ~0.1.0
-        version: 0.1.0(@antelopejs/interface-core@0.5.6)
+        specifier: ~0.2.0
+        version: 0.2.0(@antelopejs/interface-core@0.5.6)
       '@antelopejs/tooling-configs':
         specifier: ~0.13.0
         version: 0.13.0(eslint-plugin-perfectionist@5.14.0(eslint@10.10.0(jiti@2.7.0))(typescript@5.9.3))(knip@6.58.0)(oxfmt@0.84.0)(oxlint@1.99.0(oxlint-tsgolint@7.1.2000))
@@ -79,8 +79,9 @@ packages:
     resolution: {integrity: sha512-8AENwEI6bNuakjwOBZ/kPtE5DV5moPs7LXiencNY/UKnhi0ZPWQIlSUHfc4phNVHIA+4uH5R1FVPIcS7uf0rJg==}
     engines: {node: '>=24'}
 
-  '@antelopejs/interface-redis@0.1.0':
-    resolution: {integrity: sha512-FOVf+XNSe3Xr+KlE6AnQJxckNM2JiGQSurp2/fNKNKCsMEXCCyjENzcyP2dhJItMF40k5ktCjzs/g1yyTThdAg==}
+  '@antelopejs/interface-redis@0.2.0':
+    resolution: {integrity: sha512-mEzzhcM7fOQ+AI4JrilBqRXgBmKvC0nTNFOq/xzpJp2oNCByzd0jj9Y0q9RajUdxkxlKg/Yc++uul2zb8TaSMQ==}
+    engines: {node: '>=24'}
     peerDependencies:
       '@antelopejs/interface-core': ~0.5.1
 
@@ -2459,7 +2460,7 @@ snapshots:
     dependencies:
       reflect-metadata: 0.2.2
 
-  '@antelopejs/interface-redis@0.1.0(@antelopejs/interface-core@0.5.6)':
+  '@antelopejs/interface-redis@0.2.0(@antelopejs/interface-core@0.5.6)':
     dependencies:
       '@antelopejs/interface-core': 0.5.6
       ioredis: 6.1.1
