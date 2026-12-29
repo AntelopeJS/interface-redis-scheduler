@@ -6,7 +6,7 @@ The AntelopeJS interface for scheduling tasks on Redis, published as `@antelopej
 
 `@antelopejs/interface-core` and `@antelopejs/interface-redis` are peer dependencies whose range stops below the next minor (`>=0.5.1 <0.6.0`). The devDependency on each uses the same range. The `dependency:ranges` step of `pnpm run checks` rejects any `@antelopejs/*` range on 0.x that does not stop below the next minor, and any range on 1.x that does not use `~`. When you raise a minimum, raise the peer range, the devDependency, and the compatibility table in `README.md` together; the docs check compares that table with `peerDependencies` through its `docs-compat` marker.
 
-The Redis key `SchedulerUtil.Tasks`, the `SchedulerUtil` pub/sub channel and the `<handler>:<info>` member format with its `RETRY-<n>:` prefix on re-queued retries are shared by every running instance. Changing any of them is a breaking change for deployed apps with queued tasks.
+The Redis key `{SchedulerUtil.Tasks}:project:<name>`, where `<name>` is the `name` of the `package.json` in the project's root folder, the `SchedulerUtil` pub/sub channel and the `<handler>:<info>` member format with its `RETRY-<n>:` prefix on re-queued retries are shared by every running instance of a project. Versions up to 0.2.0 queue the tasks of every project under `SchedulerUtil.Tasks`, which listeners still read. Changing any of them is a breaking change for deployed apps with queued tasks.
 
 ## Tests
 

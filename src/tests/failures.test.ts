@@ -13,9 +13,13 @@ import {
   updateTimer,
 } from "../index";
 
-const RedisKey = "SchedulerUtil.Tasks";
+const RedisKey =
+  "{SchedulerUtil.Tasks}:project:@antelopejs/interface-redis-scheduler";
 
 const Channel = "SchedulerUtil";
+
+/** How many keys the script that takes the due tasks names. */
+const TakeKeyCount = 3;
 
 type Redis = Awaited<ReturnType<typeof GetClient>>;
 
@@ -74,7 +78,7 @@ async function countTakes(body: () => Promise<void>): Promise<number> {
   const send = client.eval.bind(client);
   let takes = 0;
   Reflect.set(client, "eval", (...args: Parameters<typeof send>) => {
-    if (args[1] === 2 && ++takes >= 100) {
+    if (args[1] === TakeKeyCount && ++takes >= 100) {
       return Promise.reject(new Error("the listener takes in a loop"));
     }
     return send(...args);
@@ -141,9 +145,7 @@ describe("Redis Scheduler - Redis failures", () => {
       await delay(20);
       await client.zadd(RedisKey, Date.now() - 1, "test-message-failure:due");
       const failure = new Error("LOADING injected read failure");
-      const failed = mock.method(client, "zrange", () =>
-        Promise.reject(failure),
-      );
+      const failed = mock.method(client, "eval", () => Promise.reject(failure));
       const logged = mock.method(Logging, "Error", () => {});
 
       await client.publish(Channel, "update");
@@ -184,10 +186,7 @@ describe("Redis Scheduler - due times outside the queue's clock", () => {
     const client = await GetClient();
     await addTask("test-never", Infinity, "never");
     const scoreAsRedisSpellsIt = "inf";
-    mock.method(client, "zrange", async () => [
-      "test-never:never",
-      scoreAsRedisSpellsIt,
-    ]);
+    mock.method(client, "eval", async () => [scoreAsRedisSpellsIt, ""]);
 
     const takes = await countTakes(async () => {
       await updateTimer();
@@ -328,7 +327,6 @@ describe("Redis Scheduler - back-to-back batches", () => {
     const batches = 20000;
     const client = await GetClient();
     const take = client.eval.bind(client);
-    const zrange = client.zrange.bind(client);
     let queued = ["test-backlog:x"];
     let ran = 0;
     let heapAtStart = 0;
@@ -339,15 +337,15 @@ describe("Redis Scheduler - back-to-back batches", () => {
       if (ran === batches) growth = heapUsed() - heapAtStart;
       else queued = ["test-backlog:x"];
     });
-    Reflect.set(client, "eval", async () => queued.splice(0));
-    Reflect.set(client, "zrange", async () =>
-      queued.length === 0 ? [] : [queued[0], "1"],
+    Reflect.set(client, "eval", async (_script: string, keyCount: number) =>
+      keyCount === TakeKeyCount
+        ? queued.splice(0)
+        : [queued.length === 0 ? "" : "1", ""],
     );
     try {
       await runTasks();
     } finally {
       Reflect.set(client, "eval", take);
-      Reflect.set(client, "zrange", zrange);
     }
 
     expect(ran).to.equal(batches);

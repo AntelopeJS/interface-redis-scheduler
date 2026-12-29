@@ -1,7 +1,10 @@
+import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { GetClient } from "@antelopejs/interface-redis";
 import { Logging } from "@antelopejs/interface-core/logging";
 import { RegisteringProxy } from "@antelopejs/interface-core";
+import { GetRuntimeInfo } from "@antelopejs/interface-core/runtime";
 
 /**
  * Handler function type for processing scheduled tasks
@@ -12,19 +15,27 @@ type HandlerType = (taskInfo: string) => void | Promise<void>;
 /** The Redis client that `@antelopejs/interface-redis` provides */
 type Redis = Awaited<ReturnType<typeof GetClient>>;
 
-/** Redis key used to store scheduled tasks in a sorted set */
-const RedisKey = "SchedulerUtil.Tasks";
+/**
+ * Sorted set that every project on the database shared up to 0.2.0. Its tasks
+ * still run, but no new one is queued there.
+ */
+const SharedKey = "SchedulerUtil.Tasks";
+/**
+ * Prefix of a project's own sorted set, hash-tagged on {@link SharedKey} so
+ * that on Redis Cluster one script can reach both.
+ */
+const ProjectKeyPrefix = `{${SharedKey}}:project:`;
 const SchedulerChannel = "SchedulerUtil";
 const SchedulerUpdateMessage = "update";
 const MaxRetries = 3;
 const RetryDelayMs = 5000;
 const MaxTimerDelayMs = 86400000;
 /**
- * Prefix of a take's answer record, hash-tagged on {@link RedisKey} so that on
- * Redis Cluster the record and the task set share a slot and the take stays a
+ * Prefix of a take's answer record, hash-tagged on {@link SharedKey} so that on
+ * Redis Cluster the record and the task sets share a slot and the take stays a
  * single-slot script.
  */
-const TakenKeyPrefix = `{${RedisKey}}:taken:`;
+const TakenKeyPrefix = `{${SharedKey}}:taken:`;
 const TakenRecordTtlMs = 300000;
 const RetryPattern = /^(?:RETRY-(\d)+:)?([^:]*):(.*)$/s;
 const EntryPattern = /^()([^:]*):(.*)$/s;
@@ -72,6 +83,55 @@ export function setHandler(handlerName: string, handler: HandlerType) {
   proxy.register(handlerName, handler);
 }
 
+/** The key of this project's queue, once read */
+let projectKey: Promise<string> | undefined;
+
+async function readProjectKey(): Promise<string> {
+  const { projectPath } = await GetRuntimeInfo();
+  const manifestPath = path.join(projectPath, "package.json");
+  const name = await readPackageName(manifestPath);
+  if (name === "") {
+    Logging.Warn(
+      `SchedulerUtil found no project name in ${manifestPath}: this project shares its task queue with every unnamed project on the Redis database`,
+    );
+  }
+  return ProjectKeyPrefix + name;
+}
+
+function isNamedPackage(manifest: unknown): manifest is { name: string } {
+  return (
+    typeof manifest === "object" &&
+    manifest !== null &&
+    "name" in manifest &&
+    typeof manifest.name === "string"
+  );
+}
+
+/** @returns the `name` of a package.json, or "" when it has none */
+async function readPackageName(manifestPath: string): Promise<string> {
+  try {
+    const manifest: unknown = JSON.parse(await readFile(manifestPath, "utf8"));
+    return isNamedPackage(manifest) ? manifest.name : "";
+  } catch (err) {
+    if (err instanceof Error && "code" in err && err.code === "ENOENT") {
+      return "";
+    }
+    throw err;
+  }
+}
+
+async function getProjectKey(): Promise<string> {
+  const reading = (projectKey ??= readProjectKey());
+  try {
+    return await reading;
+  } catch (err) {
+    if (projectKey === reading) {
+      projectKey = undefined;
+    }
+    throw err;
+  }
+}
+
 /** Subscriber connection, from enableListener() until disableListener() */
 let subscriber: Promise<Redis> | undefined;
 
@@ -98,9 +158,7 @@ async function openSubscriber(): Promise<Redis> {
 }
 
 const AddTaskScript = `
-if ARGV[4] ~= ARGV[2] then
-  redis.call("ZREM", KEYS[1], ARGV[4])
-end
+redis.call("ZREM", KEYS[2], ARGV[2], ARGV[4])
 redis.call("ZADD", KEYS[1], ARGV[1], ARGV[2])
 local first = redis.call("ZRANGE", KEYS[1], 0, 0, "WITHSCORES")
 if first[1] == ARGV[2] or tonumber(first[2]) <= tonumber(ARGV[3]) then
@@ -236,8 +294,9 @@ export async function addTask(
   const client = await GetClient();
   const firstTaskChangedOrDue = await client.eval(
     AddTaskScript,
-    1,
-    RedisKey,
+    2,
+    await getProjectKey(),
+    SharedKey,
     dueTime,
     createTaskMember(handlerName, taskInfo),
     Date.now(),
@@ -277,11 +336,9 @@ export async function removeTask(handlerName: string, taskInfo: string) {
     throw new Error(`Unknown SchedulerUtil handler: ${handlerName}`);
   }
   const client = await GetClient();
-  await client.zrem(
-    RedisKey,
-    createTaskMember(handlerName, taskInfo),
-    `${handlerName}:${taskInfo}`,
-  );
+  const member = createTaskMember(handlerName, taskInfo);
+  await client.zrem(await getProjectKey(), member);
+  await client.zrem(SharedKey, member, `${handlerName}:${taskInfo}`);
 }
 
 /** Flag to prevent concurrent task execution */
@@ -319,6 +376,64 @@ export async function updateTimer() {
 }
 
 /**
+ * Lua function that tells whether an entry of the shared set names a handler
+ * of this process, whose names are the script's arguments from `firstName` on.
+ * An entry that names none may belong to another project. It reads an entry as
+ * {@link parseTaskMember} does.
+ */
+function defineIsOwned(firstName: number): string {
+  return `
+local names = {}
+for i = ${firstName}, #ARGV do
+  names[ARGV[i]] = true
+end
+local function isOwned(entry)
+  local first, rest = string.match(entry, "^([^:]*):(.*)$")
+  if not first then
+    return false
+  end
+  local second = string.match(first, "^RETRY%-%d+$") and string.match(rest, "^([^:]*):")
+  return names[first] or (second and names[second]) or false
+end
+`;
+}
+
+/**
+ * Answers the score of the first task in the project's set, then the score of
+ * the first owned task in the shared set, each "" when there is none.
+ */
+const ReadFirstScoresScript = `${defineIsOwned(1)}
+local function firstOwnedScore()
+  for start = 0, redis.call("ZCARD", KEYS[2]) - 1, 100 do
+    local batch = redis.call("ZRANGE", KEYS[2], start, start + 99, "WITHSCORES")
+    for i = 1, #batch, 2 do
+      if isOwned(batch[i]) then
+        return batch[i + 1]
+      end
+    end
+  end
+  return ""
+end
+local first = redis.call("ZRANGE", KEYS[1], 0, 0, "WITHSCORES")
+return { first[2] or "", firstOwnedScore() }
+`;
+
+/** @returns the due time of the first queued task, or Infinity without one */
+async function readFirstDueTime(client: Redis): Promise<number> {
+  const scores = await client.eval(
+    ReadFirstScoresScript,
+    2,
+    await getProjectKey(),
+    SharedKey,
+    ...handlers.keys(),
+  );
+  const dueTimes = (Array.isArray(scores) ? scores.map(String) : [])
+    .filter((score) => score !== "")
+    .map((score) => Number(score.replace(/inf$/, "Infinity")));
+  return Math.min(...dueTimes);
+}
+
+/**
  * Arms the timer for the first queued task, unless a batch runs
  * @returns whether that task is already due
  */
@@ -328,18 +443,17 @@ async function armTimer(): Promise<boolean> {
   }
 
   const client = await GetClient();
-  const [, scoreValue] = await client.zrange(RedisKey, 0, 0, "WITHSCORES");
-  if (scoreValue === undefined) {
+  const dueTime = await readFirstDueTime(client);
+  if (dueTime === Infinity) {
     return false;
   }
-  const score = Number(scoreValue.replace("inf", "Infinity"));
-  if (score < Date.now()) {
+  if (dueTime < Date.now()) {
     return true;
   }
   clearTimeout(timer);
   timer = setTimeout(
     () => runInBackground(runTasks),
-    Math.min(score - Date.now(), MaxTimerDelayMs),
+    Math.min(dueTime - Date.now(), MaxTimerDelayMs),
   ).unref();
   return false;
 }
@@ -349,11 +463,18 @@ async function armTimer(): Promise<boolean> {
  * answer did not come (ioredis `socketTimeout`, then `autoResendUnfulfilledCommands`),
  * and a second run would find the tasks already removed and answer none: the
  * take's answer is kept under its id, after a marker element, and a second run
- * answers it again.
+ * answers it again. The due tasks this process owns in the shared set first move
+ * to the project's set, so that a batch holds both in the order they fell due.
  */
-const TakeDueTasksScript = `
+const TakeDueTasksScript = `${defineIsOwned(3)}
 if redis.call("EXISTS", KEYS[2]) == 1 then
   return redis.call("LRANGE", KEYS[2], 1, -1)
+end
+for _, task in ipairs(redis.call("ZRANGEBYSCORE", KEYS[3], "-inf", ARGV[1])) do
+  if isOwned(task) then
+    redis.call("ZADD", KEYS[1], redis.call("ZSCORE", KEYS[3], task), task)
+    redis.call("ZREM", KEYS[3], task)
+  end
 end
 local due = redis.call("ZRANGEBYSCORE", KEYS[1], "-inf", ARGV[1])
 redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[1])
@@ -365,14 +486,16 @@ redis.call("PEXPIRE", KEYS[2], ARGV[2])
 return due
 `;
 
-async function takeDueTasks(client: Redis): Promise<string[]> {
+async function takeDueTasks(client: Redis, key: string): Promise<string[]> {
   const tasks = await client.eval(
     TakeDueTasksScript,
-    2,
-    RedisKey,
+    3,
+    key,
     `${TakenKeyPrefix}${randomUUID()}`,
+    SharedKey,
     Date.now(),
     TakenRecordTtlMs,
+    ...handlers.keys(),
   );
   return Array.isArray(tasks) ? tasks.map(String) : [];
 }
@@ -402,7 +525,8 @@ export async function runTasks() {
 
 async function runDueTasks() {
   const client = await GetClient();
-  const tasks = await takeDueTasks(client);
+  const key = await getProjectKey();
+  const tasks = await takeDueTasks(client, key);
   for (const task of tasks) {
     const m = parseTaskMember(task);
     if (!m) {
@@ -419,7 +543,7 @@ async function runDueTasks() {
       if (retryCount < MaxRetries) {
         await client
           .zadd(
-            RedisKey,
+            key,
             Date.now() + RetryDelayMs,
             `RETRY-${retryCount + 1}:${m[2]}:${m[3]}`,
           )
