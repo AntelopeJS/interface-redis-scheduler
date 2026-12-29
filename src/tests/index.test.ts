@@ -11,7 +11,8 @@ import {
   updateTimer,
 } from "../index";
 
-const RedisKey = "SchedulerUtil.Tasks";
+const RedisKey =
+  "{SchedulerUtil.Tasks}:project:@antelopejs/interface-redis-scheduler";
 
 async function cleanupRedis() {
   const client = await GetClient();
@@ -455,28 +456,20 @@ describe("Redis Scheduler - timer", () => {
     await client.zadd(RedisKey, Date.now() + 50, "test-remove-race:first");
     await client.zadd(RedisKey, Date.now() + 100, "test-remove-race:second");
 
-    const zrange = client.zrange.bind(client);
+    const send = client.eval.bind(client);
     let removed = false;
-    client.zrange = async (
-      key: string,
-      start: number | string,
-      stop: number | string,
-      withScores?: string | ((...args: never[]) => void),
-    ) => {
-      if (withScores !== "WITHSCORES") {
-        throw new Error("the zrange stub serves only WITHSCORES reads");
-      }
-      const reply = await zrange(key, start, stop, withScores);
-      if (!removed && key === RedisKey) {
+    Reflect.set(client, "eval", async (...args: Parameters<typeof send>) => {
+      const reply = await send(...args);
+      if (!removed) {
         removed = true;
         await removeTask("test-remove-race", "first");
       }
       return reply;
-    };
+    });
     try {
       await updateTimer();
     } finally {
-      client.zrange = zrange;
+      Reflect.set(client, "eval", send);
     }
 
     expect(removed).to.equal(true);

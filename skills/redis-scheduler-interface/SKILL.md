@@ -8,10 +8,10 @@ tags: [antelopejs, redis, scheduler, tasks, background-jobs]
 # Redis Scheduler Interface
 
 Distributed task scheduler on top of Redis. Tasks live in one sorted set
-(`SchedulerUtil.Tasks`), scored by their due timestamp. A listener takes the
-due tasks with one Lua script that reads and removes them in a single step, so
-each due entry goes to exactly one listener, and several listeners can share
-the queue. The `SchedulerUtil` pub/sub channel only carries an `update`
+per project (`{SchedulerUtil.Tasks}:project:<name>`), scored by their due
+timestamp. A listener takes the due tasks with one Lua script that reads and
+removes them in a single step, so each due entry goes to exactly one listener,
+and several listeners of a project can share its queue. The `SchedulerUtil` pub/sub channel only carries an `update`
 message that tells listeners to re-arm their timers; `addTask` sends it only
 when the new task becomes the first in the queue or the first task is past due.
 A listener also sends it when it queues a retry. No message decides who runs a
@@ -81,7 +81,7 @@ await disableListener();
   for a handler name not registered in the current process. Call `setHandler`
   before you schedule.
 - Register every handler in every listener process. A listener that claims a
-  due entry whose handler it has not registered drops the entry: it does not
+  due entry of its project whose handler it has not registered drops the entry: it does not
   run it, retry it or log it.
 - A due entry without a `:`, which only another program can write, is removed
   and logged through interface-core `Logging.Error`.
@@ -120,8 +120,15 @@ await disableListener();
   `updateTimer()`, so tasks can keep running after it returns. Do not use it as
   a pause, a drain, or a guarantee that no more tasks run: the public API has
   no operation that stops the timer. It rejects when no subscriber is open.
-- A Redis ACL user needs `~SchedulerUtil.Tasks`,
-  `~{SchedulerUtil.Tasks}:taken:*` (the take's record) and `&SchedulerUtil`.
+- `<name>` in the key is the `name` of the `package.json` in the project's root
+  folder. Projects with different names can share a Redis database. Two
+  projects with the same name share a queue, and renaming a project leaves its
+  queued tasks behind under the old name.
+- Versions up to 0.2.0 queued every project's tasks under `SchedulerUtil.Tasks`.
+  A listener still runs the due ones whose handler it has registered and leaves
+  the others.
+- A Redis ACL user needs `~SchedulerUtil.Tasks`, `~{SchedulerUtil.Tasks}:*` and
+  `&SchedulerUtil`.
 - Peer interfaces `@antelopejs/interface-core` and `@antelopejs/interface-redis`
   must be installed alongside this package.
 

@@ -4,7 +4,9 @@ import { GetClient } from "@antelopejs/interface-redis";
 import { Logging } from "@antelopejs/interface-core/logging";
 import { addTask, removeTask, runTasks, setHandler } from "../index";
 
-const RedisKey = "SchedulerUtil.Tasks";
+const RedisKey =
+  "{SchedulerUtil.Tasks}:project:@antelopejs/interface-redis-scheduler";
+const SharedKey = "SchedulerUtil.Tasks";
 const LineTerminators = [
   ["a line feed", "\n"],
   ["a carriage return", "\r"],
@@ -13,7 +15,7 @@ const LineTerminators = [
 ];
 
 async function clearQueue() {
-  await (await GetClient()).del(RedisKey);
+  await (await GetClient()).del(RedisKey, SharedKey);
 }
 
 describe("Redis Scheduler - entry format", () => {
@@ -89,7 +91,7 @@ describe("Redis Scheduler - entry format", () => {
       results.push(info);
     });
     const client = await GetClient();
-    await client.zadd(RedisKey, Date.now() - 1000, 'RETRY-2:{"a":1}');
+    await client.zadd(SharedKey, Date.now() - 1000, 'RETRY-2:{"a":1}');
 
     await runTasks();
 
@@ -99,15 +101,17 @@ describe("Redis Scheduler - entry format", () => {
   it("should reschedule and remove a task queued under its unprefixed entry", async () => {
     setHandler("RETRY-3", () => {});
     const client = await GetClient();
-    await client.zadd(RedisKey, Date.now() + 60000, "RETRY-3:job");
+    await client.zadd(SharedKey, Date.now() + 60000, "RETRY-3:job");
 
     await addTask("RETRY-3", Date.now() + 120000, "job");
     expect(await client.zrange(RedisKey, 0, -1)).to.deep.equal([
       "RETRY-0:RETRY-3:job",
     ]);
+    expect(await client.zcard(SharedKey)).to.equal(0);
 
-    await client.zadd(RedisKey, Date.now() + 60000, "RETRY-3:job");
+    await client.zadd(SharedKey, Date.now() + 60000, "RETRY-3:job");
     await removeTask("RETRY-3", "job");
     expect(await client.zrange(RedisKey, 0, -1)).to.deep.equal([]);
+    expect(await client.zcard(SharedKey)).to.equal(0);
   });
 });

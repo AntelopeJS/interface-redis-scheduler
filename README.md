@@ -20,6 +20,7 @@ Task scheduling on Redis for AntelopeJS. You schedule a task for a given time, a
 - `addTask` schedules a task for a Unix timestamp in milliseconds. `removeTask` removes the queued entry before it runs.
 - `enableListener` starts task processing. `disableListener` closes only the notification subscriber, not the pending timer.
 - Tasks live in a Redis sorted set, so they survive application restarts and every instance of the application sees the same queue. Each due task goes to one listener.
+- Each project has its own queue, named after the `name` in its `package.json`, so several projects can share one Redis database.
 
 ## Implementations
 
