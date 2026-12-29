@@ -201,6 +201,17 @@ describe("Redis Scheduler - telling the other listeners", () => {
   beforeEach(clearQueue);
   afterEach(clearQueue);
 
+  it("should publish an update only when the task becomes the first in the queue", async () => {
+    setHandler("test-publish", () => {});
+    await withMessages(async (messages) => {
+      await addTask("test-publish", Date.now() + 60000, "first");
+      await addTask("test-publish", Date.now() + 120000, "later");
+      await addTask("test-publish", Date.now() + 30000, "earlier");
+      await delay(50);
+      expect(messages).to.deep.equal(["update", "update"]);
+    });
+  });
+
   it("should publish for a task added while this process runs a batch", async () => {
     await withMessages(async (messages) => {
       setHandler("test-added", () => {});

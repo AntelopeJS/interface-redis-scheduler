@@ -12,7 +12,6 @@ import { GetRuntimeInfo } from "@antelopejs/interface-core/runtime";
  */
 type HandlerType = (taskInfo: string) => void | Promise<void>;
 
-/** The Redis client that `@antelopejs/interface-redis` provides */
 type Redis = Awaited<ReturnType<typeof GetClient>>;
 
 /**
@@ -42,9 +41,7 @@ const EntryPattern = /^()([^:]*):(.*)$/s;
 /** A handler name that an entry's reader would take for a retry count */
 const RetryNamePattern = /^RETRY-\d+$/;
 
-/** Map of registered task handlers by name */
 const handlers = new Map<string, HandlerType>();
-/** Proxy for registering/unregistering task handlers */
 const proxy = new RegisteringProxy<
   (handlerName: string, handler: HandlerType) => void
 >();
@@ -83,7 +80,6 @@ export function setHandler(handlerName: string, handler: HandlerType) {
   proxy.register(handlerName, handler);
 }
 
-/** The key of this project's queue, once read */
 let projectKey: Promise<string> | undefined;
 
 async function readProjectKey(): Promise<string> {
@@ -145,10 +141,7 @@ async function openSubscriber(): Promise<Redis> {
     connection.disconnect();
     throw err;
   }
-  connection.on("message", (channel, message) => {
-    if (channel !== SchedulerChannel) {
-      return;
-    }
+  connection.on("message", (_channel, message) => {
     if (message === SchedulerUpdateMessage) {
       runInBackground(updateTimer);
     }
@@ -343,7 +336,6 @@ export async function removeTask(handlerName: string, taskInfo: string) {
 
 /** Flag to prevent concurrent task execution */
 let locked = false;
-/** Timer for scheduling the next task check */
 let timer: NodeJS.Timeout;
 /** Timer that reads the queue again after a background run failed */
 let recoveryTimer: NodeJS.Timeout | undefined;
