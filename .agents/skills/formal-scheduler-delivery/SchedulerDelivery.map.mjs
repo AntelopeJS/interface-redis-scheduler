@@ -83,18 +83,12 @@ const STEPS = new Map([
 ]);
 
 /**
- * @param {Record<string, Cont>} sequence
- * @returns {Cont | undefined}
- */
-const first = (sequence) => sequence["1"];
-
-/**
  * @param {Vars} from
  * @param {Vars} to
  */
 function scoreStep(from, to) {
   const answered = Object.keys(from.fifo).some(
-    (id) => first(from.fifo[id])?.k === "zrange" && JSON.stringify(from.fifo[id]) !== JSON.stringify(to.fifo[id]),
+    (id) => from.fifo[id]["1"]?.k === "zrange" && JSON.stringify(from.fifo[id]) !== JSON.stringify(to.fifo[id]),
   );
   if (!answered) return "Redis names the first task and its score";
   const scores = Object.values(from.zset);
@@ -115,8 +109,4 @@ export function step(action, from, to) {
   return action === "ZrangeReply" ? scoreStep(from, to) : (STEPS.get(action) ?? null);
 }
 
-/**
- * Reader's view of SchedulerDelivery.tla for /statechart: one region for the
- * queue in Redis, one per listener and one for the app.
- */
 export const title = "Task delivery of interface-redis-scheduler";

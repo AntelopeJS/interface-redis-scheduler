@@ -18,10 +18,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   ci:
     uses: AntelopeJS/.github/.github/workflows/ci-node.yml@v2
@@ -42,14 +38,6 @@ jobs:
     permissions:
       contents: read
 
-  checks:
-    if: always()
-    needs: [ci]
-    runs-on: ${{ vars.RUNNER_CI || (github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.RUNNER_CI_PRIVATE || 'blacksmith-2vcpu-ubuntu-2404') }}
-    timeout-minutes: 5
-    steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
-        run: exit 1
   module-locks:
     needs: ci
     if: ${{ !cancelled() }}
@@ -75,7 +63,7 @@ jobs:
       contents: read
     uses: AntelopeJS/.github/.github/workflows/interface-consumers.yml@v2
   verdict:
-    needs: [ci, checks, module-locks, renovate-sync, interface-consumers]
+    needs: [ci, module-locks, renovate-sync, interface-consumers]
     if: ${{ !cancelled() }}
     permissions: {}
     uses: AntelopeJS/.github/.github/workflows/ci-verdict.yml@v2

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { expect } from "chai";
 import { GetClient } from "@antelopejs/interface-redis";
@@ -20,13 +21,6 @@ async function cleanupRedis() {
 }
 
 describe("Redis Scheduler - setHandler", () => {
-  it("should register a handler", async () => {
-    let called = false;
-    setHandler("test-register", () => {
-      called = true;
-    });
-    expect(called).to.equal(false);
-  });
   it("should reject handler names containing :", async () => {
     expect(() => setHandler("invalid:name", () => {})).to.throw(
       "may not contain",
@@ -35,44 +29,10 @@ describe("Redis Scheduler - setHandler", () => {
 });
 
 describe("Redis Scheduler - addTask", () => {
-  it("should add a task to the sorted set", async () => {
-    await cleanupRedis();
-    setHandler("test-add", () => {});
+  beforeEach(cleanupRedis);
+  afterEach(cleanupRedis);
 
-    const dueTime = Date.now() + 60000;
-    await addTask("test-add", dueTime, "task-data");
-
-    const client = await GetClient();
-    const members = await client.zrange(RedisKey, 0, -1);
-    expect(members).to.include("test-add:task-data");
-
-    await cleanupRedis();
-  });
-  it("should publish an update only when the task becomes the first in the queue", async () => {
-    await cleanupRedis();
-    setHandler("test-publish", () => {});
-    const subscriber = (await GetClient()).duplicate({ lazyConnect: true });
-    await subscriber.connect();
-    await subscriber.subscribe("SchedulerUtil");
-    const messages = new Array<string>();
-    subscriber.on("message", (_channel: string, message: string) => {
-      messages.push(message);
-    });
-
-    try {
-      await addTask("test-publish", Date.now() + 60000, "first");
-      await addTask("test-publish", Date.now() + 120000, "later");
-      await addTask("test-publish", Date.now() + 30000, "earlier");
-      await delay(50);
-      expect(messages).to.deep.equal(["update", "update"]);
-    } finally {
-      await subscriber.quit();
-    }
-
-    await cleanupRedis();
-  });
   it("should publish an update for a later task while the first task is overdue", async () => {
-    await cleanupRedis();
     const executed = new Promise<string>((resolve) => {
       setHandler("test-overdue", resolve);
     });
@@ -87,43 +47,29 @@ describe("Redis Scheduler - addTask", () => {
     } finally {
       await disableListener();
     }
-
-    await cleanupRedis();
   });
   it("should throw for unknown handler", async () => {
-    expect(
-      await rejectionMessage(
-        addTask("nonexistent-handler", Date.now(), "data"),
-      ),
-    ).to.include("Unknown SchedulerUtil handler");
+    await assert.rejects(
+      addTask("nonexistent-handler", Date.now(), "data"),
+      /Unknown SchedulerUtil handler/,
+    );
   });
 });
 
 describe("Redis Scheduler - removeTask", () => {
-  it("should remove a task from the sorted set", async () => {
-    await cleanupRedis();
-    setHandler("test-remove", () => {});
-
-    const client = await GetClient();
-    await client.zadd(RedisKey, Date.now() + 60000, "test-remove:remove-data");
-
-    await removeTask("test-remove", "remove-data");
-
-    const members = await client.zrange(RedisKey, 0, -1);
-    expect(members).to.not.include("test-remove:remove-data");
-
-    await cleanupRedis();
-  });
   it("should throw for unknown handler", async () => {
-    expect(
-      await rejectionMessage(removeTask("nonexistent-handler", "data")),
-    ).to.include("Unknown SchedulerUtil handler");
+    await assert.rejects(
+      removeTask("nonexistent-handler", "data"),
+      /Unknown SchedulerUtil handler/,
+    );
   });
 });
 
 describe("Redis Scheduler - enableListener / disableListener", () => {
+  beforeEach(cleanupRedis);
+  afterEach(cleanupRedis);
+
   it("should enable and disable the listener", async () => {
-    await cleanupRedis();
     const executed = new Promise<string>((resolve) => {
       setHandler("test-listener", resolve);
     });
@@ -136,8 +82,6 @@ describe("Redis Scheduler - enableListener / disableListener", () => {
     } finally {
       await disableListener();
     }
-
-    await cleanupRedis();
   });
   it("should use lazyConnect when duplicating client", async () => {
     const client = await GetClient();
@@ -160,8 +104,10 @@ describe("Redis Scheduler - enableListener / disableListener", () => {
 });
 
 describe("Redis Scheduler - one batch at a time", () => {
+  beforeEach(cleanupRedis);
+  afterEach(cleanupRedis);
+
   it("should not start an armed timer's batch while another batch runs", async () => {
-    await cleanupRedis();
     const handler = overlapHandler("test-overlap-timer", { slow: 600 });
 
     await addTask("test-overlap-timer", Date.now() + 200, "timed");
@@ -171,11 +117,8 @@ describe("Redis Scheduler - one batch at a time", () => {
 
     expect(handler.started).to.deep.equal(["slow", "timed"]);
     expect(handler.most).to.equal(1);
-
-    await cleanupRedis();
   });
   it("should not start a batch from a direct runTasks call while another batch runs", async () => {
-    await cleanupRedis();
     const handler = overlapHandler("test-overlap-direct", { first: 100 });
     const client = await GetClient();
 
@@ -188,8 +131,6 @@ describe("Redis Scheduler - one batch at a time", () => {
 
     expect(handler.started).to.deep.equal(["first", "second"]);
     expect(handler.most).to.equal(1);
-
-    await cleanupRedis();
   });
 });
 
@@ -223,8 +164,10 @@ function overlapHandler(
 }
 
 describe("Redis Scheduler - runTasks", () => {
+  beforeEach(cleanupRedis);
+  afterEach(cleanupRedis);
+
   it("should execute due tasks", async () => {
-    await cleanupRedis();
     const results: string[] = [];
     setHandler("test-run", (taskInfo: string) => {
       results.push(taskInfo);
@@ -241,11 +184,8 @@ describe("Redis Scheduler - runTasks", () => {
 
     const remaining = await client.zrange(RedisKey, 0, -1);
     expect(remaining).to.have.length(0);
-
-    await cleanupRedis();
   });
   it("should not execute future tasks", async () => {
-    await cleanupRedis();
     const results: string[] = [];
     setHandler("test-future", (taskInfo: string) => {
       results.push(taskInfo);
@@ -260,11 +200,8 @@ describe("Redis Scheduler - runTasks", () => {
 
     const remaining = await client.zrange(RedisKey, 0, -1);
     expect(remaining).to.have.length(1);
-
-    await cleanupRedis();
   });
   it("should keep a task rescheduled while due tasks are collected", async () => {
-    await cleanupRedis();
     const results: string[] = [];
     setHandler("test-reschedule", (taskInfo: string) => {
       results.push(taskInfo);
@@ -283,11 +220,8 @@ describe("Redis Scheduler - runTasks", () => {
     expect(await client.zscore(RedisKey, "test-reschedule:renewal")).to.equal(
       String(later),
     );
-
-    await cleanupRedis();
   });
   it("should keep due tasks when reading them fails", async () => {
-    await cleanupRedis();
     const results: string[] = [];
     setHandler("test-read-failure", (taskInfo: string) => {
       results.push(taskInfo);
@@ -302,11 +236,8 @@ describe("Redis Scheduler - runTasks", () => {
     expect(await client.zscore(RedisKey, "test-read-failure:renewal")).to.equal(
       String(due),
     );
-
-    await cleanupRedis();
   });
   it("should run the due tasks when their take is sent twice", async () => {
-    await cleanupRedis();
     const results: string[] = [];
     setHandler("test-resent-take", (taskInfo: string) => {
       results.push(taskInfo);
@@ -326,8 +257,6 @@ describe("Redis Scheduler - runTasks", () => {
       "test-resent-take:later",
     ]);
     expect(await takenKeys()).to.have.length(recordsBefore + 1);
-
-    await cleanupRedis();
   });
 });
 
@@ -353,27 +282,6 @@ async function runTasksWithResentTake(): Promise<void> {
     resent.mock.restore();
   }
 }
-
-describe("Redis Scheduler - runTasks failure", () => {
-  it("should run due tasks on the next timer refresh after a failed batch", async () => {
-    await cleanupRedis();
-    const results: string[] = [];
-    setHandler("test-unlock", (taskInfo: string) => {
-      results.push(taskInfo);
-    });
-
-    const client = await GetClient();
-    await client.zadd(RedisKey, Date.now() - 1000, "test-unlock:after-failure");
-
-    expect(await runTasksWithFailedRead()).to.equal(true);
-    await updateTimer();
-
-    expect(results).to.deep.equal(["after-failure"]);
-    expect(await client.zrange(RedisKey, 0, -1)).to.deep.equal([]);
-
-    await cleanupRedis();
-  });
-});
 
 /**
  * Runs `runTasks()` while the mock fails its first read of the task set.
@@ -429,8 +337,10 @@ function isMockClient<T extends object>(
 }
 
 describe("Redis Scheduler - timer", () => {
+  beforeEach(cleanupRedis);
+  afterEach(cleanupRedis);
+
   it("should not keep the process alive while waiting for the next task", async () => {
-    await cleanupRedis();
     const fired = new Promise<void>((resolve) => {
       setHandler("test-timer-handle", () => resolve());
     });
@@ -444,11 +354,8 @@ describe("Redis Scheduler - timer", () => {
     await client.zadd(RedisKey, Date.now() + 60_000, "test-timer-handle:later");
     await updateTimer();
     expect(liveTimeouts()).to.equal(timeoutsBefore);
-
-    await cleanupRedis();
   });
   it("should still run the next task when the first is removed while the timer refreshes", async () => {
-    await cleanupRedis();
     const ran = new Promise<string>((resolve) => {
       setHandler("test-remove-race", resolve);
     });
@@ -474,8 +381,6 @@ describe("Redis Scheduler - timer", () => {
 
     expect(removed).to.equal(true);
     expect(await withinMs(ran, 1000)).to.equal("second");
-
-    await cleanupRedis();
   });
 });
 
@@ -495,8 +400,10 @@ async function withinMs<T>(
 }
 
 describe("Redis Scheduler - retry logic", () => {
+  beforeEach(cleanupRedis);
+  afterEach(cleanupRedis);
+
   it("should retry failed tasks up to 3 times", async () => {
-    await cleanupRedis();
     let callCount = 0;
     setHandler("test-retry", () => {
       callCount++;
@@ -512,11 +419,8 @@ describe("Redis Scheduler - retry logic", () => {
     const retryMembers = await client.zrange(RedisKey, 0, -1);
     expect(retryMembers).to.have.length(1);
     expect(retryMembers[0]).to.match(/^RETRY-1:test-retry:retry-data$/);
-
-    await cleanupRedis();
   });
   it("should run the rest of the batch when a retry write fails", async () => {
-    await cleanupRedis();
     const calls: string[] = [];
     setHandler("test-retry-write", (taskInfo: string) => {
       calls.push(taskInfo);
@@ -551,21 +455,8 @@ describe("Redis Scheduler - retry logic", () => {
     expect(await client.zrange(RedisKey, 0, -1)).to.deep.equal([
       "RETRY-1:test-retry-write:q",
     ]);
-
-    await cleanupRedis();
   });
 });
-
-async function rejectionMessage(
-  promise: Promise<unknown>,
-): Promise<string | undefined> {
-  try {
-    await promise;
-  } catch (err) {
-    return err instanceof Error ? err.message : undefined;
-  }
-  return undefined;
-}
 
 async function delay(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));

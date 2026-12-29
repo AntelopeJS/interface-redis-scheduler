@@ -12,8 +12,6 @@
 
 </div>
 
-Task scheduling on Redis for AntelopeJS. You schedule a task for a given time, and a listener in your application runs it when it is due, with up to three retries on failure.
-
 ## What it offers
 
 - `setHandler` registers the function that runs one kind of task.

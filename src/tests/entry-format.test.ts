@@ -7,12 +7,6 @@ import { addTask, removeTask, runTasks, setHandler } from "../index";
 const RedisKey =
   "{SchedulerUtil.Tasks}:project:@antelopejs/interface-redis-scheduler";
 const SharedKey = "SchedulerUtil.Tasks";
-const LineTerminators = [
-  ["a line feed", "\n"],
-  ["a carriage return", "\r"],
-  ["a line separator", "\u2028"],
-  ["a paragraph separator", "\u2029"],
-];
 
 async function clearQueue() {
   await (await GetClient()).del(RedisKey, SharedKey);
@@ -22,27 +16,25 @@ describe("Redis Scheduler - entry format", () => {
   beforeEach(clearQueue);
   afterEach(clearQueue);
 
-  for (const [name, terminator] of LineTerminators) {
-    it(`should run and retry a task whose info holds ${name}`, async () => {
-      const taskInfo = `first${terminator}second:${terminator}`;
-      const results: string[] = [];
-      setHandler("test-line-terminator", (received: string) => {
-        results.push(received);
-        throw new Error("intentional failure");
-      });
-
-      await addTask("test-line-terminator", Date.now() - 1000, taskInfo);
-      await runTasks();
-
-      const client = await GetClient();
-      const [retry] = await client.zrange(RedisKey, 0, -1);
-      expect(retry).to.equal(`RETRY-1:test-line-terminator:${taskInfo}`);
-      await client.zadd(RedisKey, Date.now() - 1000, retry);
-      await runTasks();
-
-      expect(results).to.deep.equal([taskInfo, taskInfo]);
+  it("should run and retry a task whose info holds line terminators", async () => {
+    const taskInfo = "first\nsecond:\rthird\u2028fourth\u2029";
+    const results: string[] = [];
+    setHandler("test-line-terminator", (received: string) => {
+      results.push(received);
+      throw new Error("intentional failure");
     });
-  }
+
+    await addTask("test-line-terminator", Date.now() - 1000, taskInfo);
+    await runTasks();
+
+    const client = await GetClient();
+    const [retry] = await client.zrange(RedisKey, 0, -1);
+    expect(retry).to.equal(`RETRY-1:test-line-terminator:${taskInfo}`);
+    await client.zadd(RedisKey, Date.now() - 1000, retry);
+    await runTasks();
+
+    expect(results).to.deep.equal([taskInfo, taskInfo]);
+  });
 
   it("should log a due entry without a handler name and run the rest of the batch", async () => {
     const results: string[] = [];
