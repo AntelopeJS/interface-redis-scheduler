@@ -88,7 +88,7 @@ The module declares these peer dependencies:
 
 | Package                       | Supported | Tested with |
 | ----------------------------- | --------- | ----------- |
-| `@antelopejs/interface-core`  | `~0.5.1`  | `0.5.7`     |
+| `@antelopejs/interface-core`  | `~0.5.1`  | `0.5.8`     |
 | `@antelopejs/interface-redis` | `~0.2.0`  | `0.2.0`     |
 
 <!-- antelopejs-docs-compat:end -->
