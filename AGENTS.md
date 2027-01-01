@@ -10,7 +10,8 @@ The Redis key `{SchedulerUtil.Tasks}:project:<name>`, where `<name>` is the `nam
 
 ## Tests
 
-- `pnpm test` builds `dist`, then runs `ajs module test .`. `src/antelope.test.ts` (`antelopeJs.test` in `package.json`) describes the test project: it installs `@antelopejs/redis` 1.2.0 from npm with `useMock: true`, so no Redis server is needed, and runs the compiled suites in `dist/tests`. The suites are written in `src/tests`.
+- `pnpm test` builds `dist`, then runs `ajs module test .`. `src/antelope.test.ts` (`antelopeJs.test` in `package.json`) describes the test project: it installs `@antelopejs/redis` 1.3.0 from npm, connects it to the Redis at `REDIS_URL` when that variable is set, else to `ioredis-mock`, which needs no Redis server, and runs the compiled suites in `dist/tests`. The suites are written in `src/tests` and pass on both.
+- `pnpm run test:redis` runs the suite on the Redis of `.github/compose.yml` at `redis://localhost:6379`. CI starts that service and runs `test:redis` through `extra-commands` on its Linux legs; the Windows legs start no services and skip it.
 - `pnpm run checks` does not run the documentation check. CI runs it through the `docs-files` input in `.github/workflows/ci.yml`. To run it locally, clone `AntelopeJS/tooling-configs` at `v0.0.9` (the ref ci-node pins), run `npm ci --prefix actions/docs --omit=dev`, then run `node <clone>/actions/docs/check.mjs --files "$(printf 'README.md\ndocs')"` from this repository.
 
 ## Shipped files

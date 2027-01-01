@@ -284,56 +284,33 @@ async function runTasksWithResentTake(): Promise<void> {
 }
 
 /**
- * Runs `runTasks()` while the mock fails its first read of the task set.
- * @returns whether the read failed and `runTasks()` rejected
+ * Runs `runTasks()` while Redis fails the first script the client sends, the
+ * take of the due tasks.
+ * @returns whether that script failed and `runTasks()` rejected
  */
 async function runTasksWithFailedRead(): Promise<boolean> {
   const client = await GetClient();
-  if (!isMockClient(client))
-    throw new Error("The test project must use the Redis mock");
-  const store = client.data;
+  const send = client.eval.bind(client);
   let failed = false;
-  const failFirstRead = (key: string) => {
-    if (!failed && key === RedisKey) {
-      failed = true;
-      throw new Error("ERR injected read failure");
-    }
-  };
-  client.data = {
-    ...store,
-    get: (key) => (failFirstRead(key), store.get(key)),
-    has: (key) => (failFirstRead(key), store.has(key)),
-  };
+  const failing = mock.method(
+    client,
+    "eval",
+    async (...args: Parameters<typeof send>) => {
+      if (!failed) {
+        failed = true;
+        throw new Error("ERR injected read failure");
+      }
+      return send(...args);
+    },
+  );
   try {
     await runTasks();
     return false;
   } catch {
     return failed;
   } finally {
-    client.data = store;
+    failing.mock.restore();
   }
-}
-
-interface MockStore {
-  get(key: string): ReadonlyMap<string, string> | undefined;
-  has(key: string): boolean;
-}
-
-function isMockClient<T extends object>(
-  client: T,
-): client is T & { data: MockStore } {
-  if (!("data" in client)) {
-    return false;
-  }
-  const { data } = client;
-  return (
-    typeof data === "object" &&
-    data !== null &&
-    "get" in data &&
-    typeof data.get === "function" &&
-    "has" in data &&
-    typeof data.has === "function"
-  );
 }
 
 describe("Redis Scheduler - timer", () => {
