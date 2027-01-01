@@ -10,7 +10,9 @@ export default defineConfig({
         package: "@antelopejs/redis",
         version: "1.3.0",
       },
-      config: { useMock: true },
+      config: process.env.REDIS_URL
+        ? { url: process.env.REDIS_URL }
+        : { useMock: true },
     },
   },
   test: {
